@@ -73,6 +73,8 @@ dependencies {
     implementation(libs.protolite.well.known.types)
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.ui.text)
+    implementation(libs.androidx.runtime)
     ksp("androidx.room:room-compiler:2.6.1")
 
     // Retrofit
@@ -94,4 +96,9 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
     implementation("androidx.navigation:navigation-compose:2.7.7")
+
+    implementation("androidx.lifecycle:lifecycle-service:2.7.0")
+
+    val work_version = "2.9.0"
+    implementation("androidx.work:work-runtime-ktx:$work_version")
 }

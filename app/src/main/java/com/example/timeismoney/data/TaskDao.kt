@@ -66,4 +66,8 @@ interface TaskDao {
 
     @Query("SELECT * FROM energy_records WHERE dateStr = :date ORDER BY timestamp ASC")
     suspend fun getEnergyRecordsByDateSync(date: String): List<EnergyRecord>
+
+    @Query("UPDATE energy_records SET note = :newNote WHERE id = :id")
+    suspend fun updateEnergyNote(id: Int, newNote: String)
+
 }

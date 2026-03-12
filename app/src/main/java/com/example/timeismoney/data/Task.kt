@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 enum class TaskProtocol(val label: String, val color: Long) {
     ANCHOR("锚点", 0xFFFF5252), // 红色
     INVEST("定投", 0xFF2196F3), // 蓝色
-    DUTY("责任", 0xFFFF9800),   // 橙色
+    DUTY("使命", 0xFFFF9800),   // 橙色
     DESSERT("甜点", 0xFF9C27B0) // 紫色
 }
 

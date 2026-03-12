@@ -3,7 +3,7 @@ package com.example.timeismoney.ui
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
-import android.widget.DatePicker
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import com.example.timeismoney.ui.components.GlassCard
@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -51,9 +50,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import com.example.timeismoney.data.TaskProtocol
+import com.example.timeismoney.service.AnchorFloatingService
 import com.example.timeismoney.ui.components.EnergySlider
-import com.example.timeismoney.ui.components.GlassCard
-import com.example.timeismoney.ui.components.FireworksCheckbox
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -556,7 +554,7 @@ fun formatTimeLeft(millis: Long): String {
     }
 }
 
-// === 页面 1: 今日任务 (移除旧入口) ===
+// === 页面 1: 今日任务 ===
 @Composable
 fun TodayScreen(
     viewModel: MainViewModel,
@@ -652,6 +650,12 @@ fun AllTasksScreen(viewModel: MainViewModel, onTaskClick: (Task) -> Unit, onShow
     val dateStr = remember { SimpleDateFormat("MM月dd日 EEEE", Locale.getDefault()).format(Date()) }
     val energyRecords by viewModel.todayEnergyRecords.collectAsState()
     val currentEnergy by viewModel.currentEnergy.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.uiEvent.collect { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -685,11 +689,14 @@ fun AllTasksScreen(viewModel: MainViewModel, onTaskClick: (Task) -> Unit, onShow
                         )
                     }
                 }
-
+                val energyRecords by viewModel.todayEnergyRecords.collectAsState()
+                val lastTimestamp = remember(energyRecords) {
+                    energyRecords.lastOrNull()?.timestamp ?: 0L
+                }
                 // 3. 使用 currentUIEnergy
                 EnergySlider(
-                    currentLevel = currentEnergy,
-                    onLevelChanged = { viewModel.recordEnergy(it) }
+                    onLevelChanged = { viewModel.recordEnergy(it) },
+                    lastRecordTimestamp = lastTimestamp
                 )
             }
         }
@@ -703,6 +710,27 @@ fun AllTasksScreen(viewModel: MainViewModel, onTaskClick: (Task) -> Unit, onShow
                         // 可以是震动提醒，或者标记该微任务已开始
                     }
                 )
+                Button(
+                    onClick = {
+                        // 1. 检查是否有悬浮窗权限
+                        if (android.provider.Settings.canDrawOverlays(context)) {
+                            val intent = Intent(context, AnchorFloatingService::class.java)
+                            context.startService(intent)
+                        } else {
+                            // 2. 没权限则引导去设置页
+                            val intent = Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                ) {
+                    Icon(Icons.Default.ElectricBolt, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("激活后台制动球")
+                }
             }
         }
         // === 1. 标题区 (调整间距) ===
@@ -841,7 +869,7 @@ fun ADHDAnchorLauncher(
             Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!isRunning) {
                     Text("🚀 准备开启定投：${anchorTask.title}", fontWeight = FontWeight.Bold)
-                    Button(onClick = { isRunning = true }) { Text("5-4-3-2-1 启动") }
+                    Button(onClick = { isRunning = true}) { Text("5-4-3-2-1 启动") }
                 } else {
                     Text("专注！立刻脱离屏幕", color = MaterialTheme.colorScheme.error)
                     Text("$timerState", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
@@ -1412,14 +1440,14 @@ fun AddTaskDialog(
     onConfirm: (String, Long?, TaskProtocol, String?) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    val context = LocalContext.current
     var deadline by remember { mutableStateOf<Long?>(null) }
 
     // 核心状态：直接选择协议
     var selectedProtocol by remember { mutableStateOf(TaskProtocol.DUTY) }
     var wakeUpCall by remember { mutableStateOf("") }
-
+    val context = LocalContext.current
     val displayFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val displayText = deadline?.let { displayFormat.format(it) } ?: "点击排程"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1483,12 +1511,15 @@ fun AddTaskDialog(
                         )
                     }
                 }
-
                 if (selectedProtocol == TaskProtocol.DUTY) {
                     // 只有“责任”类协议强制建议排期
                     AssistChip(
-                        onClick = { showDateTimePicker(context, deadline ?: System.currentTimeMillis()) { deadline = it } },
-                        label = { Text(deadline?.let { "截止: ${displayFormat.format(Date(it))}" } ?: "添加排期 (进入意向池)") },
+                        onClick = {
+                            showDateTimePicker(context, deadline ?: System.currentTimeMillis()) { deadline = it }
+                        },
+                        label = { Text(deadline?.let {
+                            "截止: ${displayFormat.format(Date(it))}"
+                        } ?: "添加排期 (进入意向池)") },
                         leadingIcon = { Icon(Icons.Default.DateRange, null, Modifier.size(AssistChipDefaults.IconSize)) },
                         trailingIcon = if (deadline != null) { { Icon(Icons.Default.Close, null, Modifier.size(AssistChipDefaults.IconSize).clickable { deadline = null }) } } else null
                     )

@@ -1,6 +1,7 @@
 package com.example.timeismoney.ui.viewmodel
 
 import android.content.Context
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -12,9 +13,11 @@ import com.example.timeismoney.repository.AIRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -23,6 +26,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 
 class MainViewModel(
@@ -38,6 +44,8 @@ class MainViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val _currentEnergy = MutableStateFlow(3)
     val currentEnergy = _currentEnergy.asStateFlow()
+    var selectedRecordForNote by mutableStateOf<EnergyRecord?>(null)
+        private set
     // 1. 初始化块：ViewModel 一创建就检查“定投”是否需要复活
     init {
         refreshProtocols()
@@ -346,29 +354,50 @@ class MainViewModel(
         }
     }
     private var recordingJob: Job? = null
-
+    private val _uiEvent = MutableSharedFlow<String>()
+    val uiEvent = _uiEvent.asSharedFlow()
     fun recordEnergy(level: Int) {
-        // 1. 立即更新 UI 上的即时显示（让反馈立刻发生）
-        _currentEnergy.value = level
+        // 1. 拦截起始位 (Level 0)
+        if (level <= 0) {
+            recordingJob?.cancel()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val lastRecord = todayEnergyRecords.value.lastOrNull()
+        val lastTime = lastRecord?.timestamp ?: 0L
 
-        // 2. 取消之前的计时任务（如果用户连续滑动，只以后一次为准）
+        if (now - lastTime < 5 * 60 * 1000) {
+            // 如果在5分钟内，发送拦截信号并直接返回
+            viewModelScope.launch {
+                _uiEvent.emit("感知已记录，请不要频繁提交哦～")
+            }
+            return
+        }
         recordingJob?.cancel()
 
         // 3. 开启 3 秒“决策窗口”
         recordingJob = viewModelScope.launch {
-            delay(3000) // 延迟 3 秒写入，给用户反悔的时间
+            try {
+                delay(3000)
 
-            val now = System.currentTimeMillis()
-            val lastTime = todayEnergyRecords.value.lastOrNull()?.timestamp ?: 0L
+                val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(System.currentTimeMillis()))
+                taskDao.insertEnergy(EnergyRecord(level = level, dateStr = dateStr, timestamp = System.currentTimeMillis()))
 
-            if (now - lastTime > 30 * 60 * 1000) {
-                val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(now))
-                taskDao.insertEnergy(EnergyRecord(level = level, dateStr = dateStr, timestamp = now))
-                // 这里可以触发一个很轻的震动反馈：确认入库
+            } catch (e: CancellationException) {
+                // 任务被取消说明用户又滑了，不需要处理
             }
         }
     }
-    // MainViewModel.kt
+    fun selectRecord(record: EnergyRecord?) {
+        selectedRecordForNote = record
+    }
+    fun updateNote(id: Int, note: String) {
+        viewModelScope.launch {
+            taskDao.updateEnergyNote(id, note)
+            // 重新加载数据以刷新图表和列表
+            loadComparisonData()
+        }
+    }
     private val _comparisonData = MutableStateFlow<Pair<List<EnergyRecord>, List<EnergyRecord>>>(emptyList<EnergyRecord>() to emptyList())
     val comparisonData = _comparisonData.asStateFlow()
 
