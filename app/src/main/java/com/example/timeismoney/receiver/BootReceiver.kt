@@ -8,6 +8,7 @@ import android.util.Log
 import com.example.timeismoney.reminder.canScheduleExactTaskAlarms
 import com.example.timeismoney.reminder.reschedulePersistedTaskReminders
 import com.example.timeismoney.reminder.scheduleTaskReminderRecovery
+import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
 import com.example.timeismoney.task.scheduleTaskProtocolRefresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ class BootReceiver : BroadcastReceiver() {
                         val reminderCount = reschedulePersistedTaskReminders(context)
                         scheduleTaskReminderRecovery(context)
                         scheduleTaskProtocolRefresh(context)
+                        scheduleSpicaPeriodicSync(context)
                         Log.d(
                             BOOT_RECEIVER_LOG_TAG,
                             "Rescheduled $reminderCount reminders after system event=${intent.action}"

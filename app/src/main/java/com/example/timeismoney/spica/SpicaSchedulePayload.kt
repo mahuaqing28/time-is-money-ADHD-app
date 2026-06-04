@@ -1,0 +1,101 @@
+package com.example.timeismoney.spica
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+import com.example.timeismoney.data.Task
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+internal fun buildSpicaScheduleSnapshot(
+    context: Context,
+    tasks: List<Task>,
+    now: Long = System.currentTimeMillis()
+): JSONObject {
+    val todayStart = startOfDayMillis(now)
+    val todayEnd = endOfDayMillis(now)
+    val todayTasks = tasks
+        .filter { task ->
+            val deadline = task.deadline
+            val completedAt = task.completedAt
+            when {
+                deadline != null && deadline <= todayEnd && !task.isCompleted -> true
+                deadline != null && deadline in todayStart..todayEnd -> true
+                completedAt != null && completedAt in todayStart..todayEnd -> true
+                else -> false
+            }
+        }
+        .sortedWith(compareBy<Task> { it.deadline ?: Long.MAX_VALUE }.thenByDescending { it.priority })
+
+    val completedCount = todayTasks.count { it.isCompleted }
+    val progress = if (todayTasks.isEmpty()) 0 else completedCount * 100 / todayTasks.size
+
+    return JSONObject()
+        .put("device_id", deviceId(context))
+        .put("sent_at_ms", now)
+        .put("timezone", TimeZone.getDefault().id)
+        .put("today", dateString(now))
+        .put("source", "time-is-money-app")
+        .put("summary", JSONObject()
+            .put("total", todayTasks.size)
+            .put("completed", completedCount)
+            .put("progress", progress)
+        )
+        .put("tasks", JSONArray().also { array ->
+            todayTasks.forEach { array.put(taskToJson(it)) }
+        })
+}
+
+private fun taskToJson(task: Task): JSONObject {
+    return JSONObject()
+        .put("id", task.id)
+        .put("title", task.title)
+        .put("description", task.description ?: "")
+        .put("protocol", task.protocol.name)
+        .put("protocol_label", task.protocol.label)
+        .put("deadline_ms", task.deadline ?: JSONObject.NULL)
+        .put("is_completed", task.isCompleted)
+        .put("completed_at_ms", task.completedAt ?: JSONObject.NULL)
+        .put("parent_id", task.parentId ?: JSONObject.NULL)
+        .put("created_at_ms", task.createdAt)
+        .put("started_at_ms", task.startedAt ?: JSONObject.NULL)
+        .put("priority", task.priority)
+        .put("reminder_enabled", task.reminderEnabled)
+        .put("reminder_minutes_before", task.reminderMinutesBefore)
+        .put("min_minutes", task.minMinutes ?: JSONObject.NULL)
+        .put("max_minutes", task.maxMinutes ?: JSONObject.NULL)
+}
+
+private fun deviceId(context: Context): String {
+    return Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        ?: Build.MODEL
+}
+
+private fun dateString(timestamp: Long): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(timestamp))
+}
+
+private fun startOfDayMillis(timestamp: Long): Long {
+    return Calendar.getInstance().apply {
+        timeInMillis = timestamp
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+}
+
+private fun endOfDayMillis(timestamp: Long): Long {
+    return Calendar.getInstance().apply {
+        timeInMillis = timestamp
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }.timeInMillis
+}

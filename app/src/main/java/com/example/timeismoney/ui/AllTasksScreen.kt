@@ -38,7 +38,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -61,8 +65,13 @@ import androidx.compose.ui.unit.sp
 import com.example.timeismoney.data.Task
 import com.example.timeismoney.data.TaskProtocol
 import com.example.timeismoney.service.AnchorFloatingService
+import com.example.timeismoney.spica.SpicaBridgeSettingsStore
+import com.example.timeismoney.spica.requestSpicaScheduleSync
+import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
+import com.example.timeismoney.spica.syncSpicaScheduleSnapshot
 import com.example.timeismoney.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -94,6 +103,15 @@ fun AllTasksScreen(
     var expandedTaskIds by remember(allUnfinished) { mutableStateOf(setOf<Int>()) }
     val dateStr = remember { SimpleDateFormat("MM月dd日 EEEE", Locale.getDefault()).format(Date()) }
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val settingsStore = remember(context) { SpicaBridgeSettingsStore(context) }
+    var spicaSettings by remember { mutableStateOf(settingsStore.read()) }
+    var bridgeUrl by remember(spicaSettings.bridgeUrl) { mutableStateOf(spicaSettings.bridgeUrl) }
+    var bridgeToken by remember(spicaSettings.token) { mutableStateOf(spicaSettings.token) }
+    var spicaSyncEnabled by remember(spicaSettings.syncEnabled) {
+        mutableStateOf(spicaSettings.syncEnabled)
+    }
+    var isSpicaSyncing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.uiEvent.collect { message ->
@@ -107,6 +125,41 @@ fun AllTasksScreen(
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 100.dp)
     ) {
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            SpicaSyncSettingsCard(
+                bridgeUrl = bridgeUrl,
+                token = bridgeToken,
+                syncEnabled = spicaSyncEnabled,
+                lastSyncAt = spicaSettings.lastSyncAt,
+                lastSyncMessage = spicaSettings.lastSyncMessage,
+                isSyncing = isSpicaSyncing,
+                onBridgeUrlChange = { bridgeUrl = it },
+                onTokenChange = { bridgeToken = it },
+                onSyncEnabledChange = { spicaSyncEnabled = it },
+                onSave = {
+                    settingsStore.save(bridgeUrl, bridgeToken, spicaSyncEnabled)
+                    spicaSettings = settingsStore.read()
+                    scheduleSpicaPeriodicSync(context)
+                    if (spicaSyncEnabled) {
+                        requestSpicaScheduleSync(context, reason = "settings_saved")
+                    }
+                    android.widget.Toast.makeText(context, "Spica 设置已保存", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                onSyncNow = {
+                    settingsStore.save(bridgeUrl, bridgeToken, spicaSyncEnabled)
+                    spicaSettings = settingsStore.read()
+                    isSpicaSyncing = true
+                    coroutineScope.launch {
+                        val result = syncSpicaScheduleSnapshot(context)
+                        spicaSettings = settingsStore.read()
+                        isSpicaSyncing = false
+                        android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        }
+
         if (anchorTask != null) {
             item {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -244,6 +297,101 @@ fun AllTasksScreen(
                         onClick = { onTaskClick(task) },
                         onToggle = { viewModel.toggleCompletion(task) }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpicaSyncSettingsCard(
+    bridgeUrl: String,
+    token: String,
+    syncEnabled: Boolean,
+    lastSyncAt: Long,
+    lastSyncMessage: String,
+    isSyncing: Boolean,
+    onBridgeUrlChange: (String) -> Unit,
+    onTokenChange: (String) -> Unit,
+    onSyncEnabledChange: (Boolean) -> Unit,
+    onSave: () -> Unit,
+    onSyncNow: () -> Unit
+) {
+    val timeText = remember(lastSyncAt) {
+        if (lastSyncAt <= 0L) {
+            "尚未成功同步"
+        } else {
+            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastSyncAt))
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Spica 云端同步",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "$lastSyncMessage · $timeText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = syncEnabled,
+                    onCheckedChange = onSyncEnabledChange
+                )
+            }
+
+            OutlinedTextField(
+                value = bridgeUrl,
+                onValueChange = onBridgeUrlChange,
+                label = { Text("Bridge URL") },
+                placeholder = { Text("https://spica.example.com") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = token,
+                onValueChange = onTokenChange,
+                label = { Text("同步 token") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onSave,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("保存")
+                }
+                Button(
+                    onClick = onSyncNow,
+                    enabled = !isSyncing,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isSyncing) "同步中" else "立即同步")
                 }
             }
         }

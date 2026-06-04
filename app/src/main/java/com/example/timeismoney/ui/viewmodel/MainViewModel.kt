@@ -8,6 +8,7 @@ import com.example.timeismoney.data.Task
 import com.example.timeismoney.data.TaskProtocol
 import com.example.timeismoney.data.TaskDao
 import com.example.timeismoney.reminder.canScheduleExactTaskAlarms
+import com.example.timeismoney.spica.requestSpicaScheduleSync
 import com.example.timeismoney.task.TaskDailyReport
 import com.example.timeismoney.task.buildTaskDailyReport
 import com.example.timeismoney.task.refreshTaskProtocols
@@ -128,6 +129,7 @@ class MainViewModel(
             val insertedTask = task.copy(id = insertedId)
             scheduleTaskReminder(app, insertedTask)
             notifyReminderPermissionIfNeeded(insertedTask)
+            requestSpicaScheduleSync(app, reason = "task_added")
         }
     }
 
@@ -153,6 +155,7 @@ class MainViewModel(
             }
             cancelTaskReminder(app, task.id)
             taskDao.deleteTask(task)
+            requestSpicaScheduleSync(app, reason = "task_deleted")
         }
     }
     private var recordingJob: Job? = null
@@ -231,6 +234,7 @@ class MainViewModel(
         taskDao.updateTask(normalizedTask)
         scheduleTaskReminder(app, normalizedTask)
         notifyReminderPermissionIfNeeded(normalizedTask)
+        requestSpicaScheduleSync(app, reason = "task_updated")
     }
 
     private fun restoreTaskReminders() {

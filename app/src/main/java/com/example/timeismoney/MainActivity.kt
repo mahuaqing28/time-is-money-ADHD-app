@@ -27,6 +27,7 @@ import com.example.timeismoney.repository.AIRepository
 import com.example.timeismoney.reminder.canScheduleExactTaskAlarms
 import com.example.timeismoney.reminder.reschedulePersistedTaskReminders
 import com.example.timeismoney.reminder.scheduleTaskReminderRecovery
+import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
 import com.example.timeismoney.task.scheduleTaskProtocolRefresh
 import com.example.timeismoney.ui.EnergyStatsScreen
 import com.example.timeismoney.ui.MainScreen
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
         hadExactAlarmAccess = canScheduleExactTaskAlarms(this)
         scheduleTaskReminderRecovery(this)
         scheduleTaskProtocolRefresh(this)
+        scheduleSpicaPeriodicSync(this)
 
         val database = AppDatabase.getInstance(this)
         val taskDao = database.taskDao()
