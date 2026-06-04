@@ -3,20 +3,23 @@ package com.example.timeismoney.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+enum class MutteringCategory {
+    BREAKPOINT, // 断点
+    IDEA,       // 想法
+    NOISE,      // 琐事/噪音
+    EMOTION,    // 情绪
+    UNDEFINED   // 初始未定义
+}
 @Entity(tableName = "mutterings")
 data class Muttering(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val rawContent: String,        // 原始输入的碎碎念
-    val timestamp: Long,           // 记录时间
+    val rawContent: String,
+    val timestamp: Long,
+    val status: Int = 0, // 给 status 默认值 0
 
-    // 状态管理：解决你的“中断嵌套”
-    val status: Int,               // 0: 原始(Raw), 1: 已处理(Processed), 2: 丢弃(Discarded)
-
-    // AI 辅助字段：24:00 整理后填入
-    val category: String?,         // BREAKPOINT(断点), IDEA(灵感), NOISE(琐事), EMOTION(情绪)
-    val priorityScore: Int = 0,    // AI 给出的重要程度（0-100）
-
-    // 关联性：解决你的“生活主线”意识
-    val relatedTaskId: Long? = null, // 如果是某个任务的断点，直接关联到主任务 ID
-    val energyLevel: Int? = null     // 记录时的能量值（从你的能量记录模块自动抓取）
+    // 给这些字段设置默认值，这样初始化时就不必非要传它们
+    val category: MutteringCategory = MutteringCategory.UNDEFINED,
+    val priorityScore: Int = 0,
+    val relatedTaskId: Long? = null,
+    val energyLevel: Int? = null
 )

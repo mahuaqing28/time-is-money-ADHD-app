@@ -7,12 +7,20 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 
-@Database(entities = [Task::class,EnergyRecord::class], version = 3, exportSchema = false)
+@Database(
+    entities = [Task::class, EnergyRecord::class, Muttering::class],
+    version = 3,
+    autoMigrations = [
+        androidx.room.AutoMigration(from = 1, to = 2),
+        androidx.room.AutoMigration(from = 2, to = 3)
+    ],
+    exportSchema = true
+)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun taskDao(): TaskDao
-
+    abstract fun mutteringDao(): MutteringDao
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -24,7 +32,6 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "task_database"
                 )
-                .fallbackToDestructiveMigration() // Handle schema changes by destroying old data
                 .build()
                 INSTANCE = instance
                 instance

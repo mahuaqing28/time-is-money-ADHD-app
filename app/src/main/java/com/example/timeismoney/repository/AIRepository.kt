@@ -1,6 +1,9 @@
 package com.example.timeismoney.repository
 
+import com.example.timeismoney.data.AnalyzeMutteringsResult
 import com.example.timeismoney.BuildConfig
+import com.example.timeismoney.data.Muttering
+import com.example.timeismoney.data.MutteringAnalysisResult
 import com.example.timeismoney.data.Task
 import com.example.timeismoney.network.ChatRequest
 import com.example.timeismoney.network.Message
@@ -16,12 +19,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
-
-// 用于解析 Do It Now 结果的数据类
-data class DoItNowResult(
-    val taskId: Int,
-    val reason: String
-)
 
 class AIRepository {
 
@@ -107,93 +104,109 @@ class AIRepository {
         }
     }
 
-    // ================= 功能 2: Do It Now (立刻行动) =================
+    // ================= 功能 2: 碎碎念自动整理 (Midnight Agent) =================
 
-    /**
-     * @param allTasks 任务列表
-     * @param userState 用户输入的状态 (如: "有点累")
-     * @param freeTimeDuration 用户输入的空闲时长 (如: "1小时")
-     * @param currentTimeString 系统当前时间 (如: "周五 20:00")
-     */
-    suspend fun getDoItNowTask(
-        allTasks: List<Task>,
-        userState: String,
-        freeTimeDuration: String,
-        currentTimeString: String
-    ): Result<DoItNowResult?> {
+    suspend fun analyzeMutterings(
+        mutterings: List<Muttering>
+    ): Result<AnalyzeMutteringsResult> {
         return try {
-            val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-
-            // 1. 构造更详细的任务上下文 (包含 DDL 和 描述)
-            val tasksContext = allTasks.joinToString("\n") { task ->
-                val ddl = task.deadline?.let { sdf.format(Date(it)) } ?: "无截止"
-                val desc = if (!task.description.isNullOrEmpty()) "备注: ${task.description}" else ""
-                "[ID: ${task.id}] 任务: ${task.title} (截止: $ddl) $desc"
+            // 1. 构造碎碎念上下文
+            val mutteringContext = mutterings.joinToString("\n") {
+                "[ID: ${it.id}] 内容: ${it.rawContent}"
             }
 
-            // 2. 构造 Prompt
             val systemPrompt = """
-                你是一个计算机科学与技术专业大学生的智能时间管理助手。
-                你的任务是根据用户的当前状态、空闲时间和任务列表，**只推荐唯一一个**最适合现在立刻去做的任务。
-                
-                思考逻辑：
-                1. CS专业相关性：如果是学习状态，优先推荐编程、算法、课程相关任务。
-                2. 截止时间：如有即将过期的任务，优先级最高。
-                3. 精力匹配：如果用户累了，推荐简单机械的任务（如整理、提交表格）；如果精力充沛，推荐高认知负荷任务（如写代码）。
-                4. 耗时匹配：任务预估耗时不能明显超过用户的空闲时间。
-                
-                **输出要求：**
-                请严格只返回一个 JSON 对象，格式如下，不要包含任何 Markdown 标记：
-                { "taskId": 123, "reason": "理由简述（一句话，语气亲切）" }
-            """.trimIndent()
+            你是一个计算机专业大学生的思维管家。现在有用户今日的碎碎念列表。
 
-            val userPrompt = """
-                当前时间：$currentTimeString
-                用户状态：$userState
-                可用空闲时长：$freeTimeDuration
-                
-                待选任务列表：
-                $tasksContext
-                
-                请给出立刻行动的建议：
-            """.trimIndent()
+            **分类规则：**
+            1. BREAKPOINT: 用户记录的卡点、待继续点、下一步动作。
+            2. IDEA: 独立的新想法（对知识的理解、技术、学校、探索、对待事件观点相关）。
+            3. NOISE: 琐事、废话或无意义记录。
+            4. EMOTION: 纯粹的情绪宣泄。
+
+            **任务：**
+            1. 识别每条碎碎念的分类。
+            2. 给 IDEA 和 BREAKPOINT 评分（0-100）。
+
+            **输出要求：**
+            只返回一个 JSON 数组，格式如下：
+            [{"id": 1, "category": "BREAKPOINT", "relatedTaskId": null, "priorityScore": 85, "summary": "xxx"}]
+        """.trimIndent()
 
             val request = ChatRequest(
                 model = "qwen-flash",
                 messages = listOf(
                     Message("system", systemPrompt),
-                    Message("user", userPrompt)
+                    Message("user", "碎碎念：\n$mutteringContext")
                 )
             )
 
             val response = openAiApiService.getChatCompletions(request)
+            val content = response.choices.getOrNull(0)?.message?.content ?: ""
 
-            if (response.choices.isNotEmpty()) {
-                val content = response.choices[0].message.content
+            // 正则提取 JSON 数组
+            val pattern = Pattern.compile("\\[.*?\\]", Pattern.DOTALL)
+            val matcher = pattern.matcher(content)
 
-                // 3. 正则提取 JSON 对象 { ... }
-                val pattern = Pattern.compile("\\{.*\\}", Pattern.DOTALL)
-                val matcher = pattern.matcher(content)
-
-                if (matcher.find()) {
-                    val jsonString = matcher.group()
-                    val result = Gson().fromJson(jsonString, DoItNowResult::class.java)
-
-                    // 校验任务是否存在
-                    val exists = allTasks.any { it.id == result.taskId }
-                    if (exists) {
-                        Result.success(result)
-                    } else {
-                        Result.failure(Exception("AI 推荐了不存在的任务 ID"))
-                    }
-                } else {
-                    Result.failure(Exception("无法从 AI 回复中解析 JSON"))
-                }
+            if (matcher.find()) {
+                val jsonArrayString = matcher.group()
+                val type = object : TypeToken<List<MutteringAnalysisResult>>() {}.type
+                val results = Gson().fromJson<List<MutteringAnalysisResult>>(jsonArrayString, type)
+                val emotionSummary = summarizeEmotionMutterings(mutterings, results).getOrNull()
+                Result.success(
+                    AnalyzeMutteringsResult(
+                        analysisList = results,
+                        emotionSummary = emotionSummary
+                    )
+                )
             } else {
-                Result.failure(Exception("AI 响应为空"))
+                Result.failure(Exception("AI 回复格式错误"))
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun summarizeEmotionMutterings(
+        mutterings: List<Muttering>,
+        analysisList: List<MutteringAnalysisResult>
+    ): Result<String?> {
+        val emotionMutterings = analysisList
+            .filter { it.category == "EMOTION" }
+            .mapNotNull { analysis -> mutterings.find { it.id == analysis.id } }
+
+        if (emotionMutterings.isEmpty()) {
+            return Result.success(null)
+        }
+
+        return try {
+            val emotionContext = emotionMutterings.joinToString("\n") {
+                "- ${it.rawContent}"
+            }
+
+            val request = ChatRequest(
+                model = "qwen-flash",
+                messages = listOf(
+                    Message(
+                        "system",
+                        """
+                        你是一个温和、简洁的情绪整理助手。
+                        请把用户这一批情绪类碎碎念总结成一句中文反馈。
+                        要求：
+                        1. 只输出一句话。
+                        2. 可以使用 1-2 个 emoji。
+                        3. 不要说教，不要分点，不要使用 Markdown。
+                        4. 语气像理解用户当下状态的陪伴式反馈。
+                        """.trimIndent()
+                    ),
+                    Message("user", "请总结下面这些情绪碎碎念：\n$emotionContext")
+                )
+            )
+
+            val response = openAiApiService.getChatCompletions(request)
+            val content = response.choices.getOrNull(0)?.message?.content?.trim().orEmpty()
+            Result.success(content.ifBlank { null })
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

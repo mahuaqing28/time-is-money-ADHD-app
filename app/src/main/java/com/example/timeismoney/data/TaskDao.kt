@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 interface TaskDao {
 
     @Insert
-    suspend fun insertTask(task: Task)
+    suspend fun insertTask(task: Task): Long
 
     // Gets all tasks (parents and subtasks) that are completed
     @Query("SELECT * FROM tasks WHERE isCompleted = 1 ORDER BY deadline DESC")
@@ -28,6 +28,9 @@ interface TaskDao {
     // Gets all subtasks for a given parent
     @Query("SELECT * FROM tasks WHERE parentId = :parentId ORDER BY createdAt ASC")
     fun getSubTasks(parentId: Int): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks WHERE parentId = :parentId ORDER BY createdAt ASC")
+    suspend fun getSubTasksSnapshot(parentId: Int): List<Task>
 
     // Gets all tasks due before a certain time (for the 'Today' screen)
     @Query("SELECT * FROM tasks WHERE deadline IS NOT NULL AND deadline < :timestamp AND isCompleted = 0 ORDER BY deadline ASC")
@@ -55,6 +58,12 @@ interface TaskDao {
     @Query("SELECT * FROM tasks")
     suspend fun getAllTasksSnapshot(): List<Task>
 
+    @Query("SELECT * FROM tasks WHERE isCompleted = 0") // 假设你有一个标记是否完成的字段
+    suspend fun getAllActiveTasksSnapshot(): List<Task>
+
+    @Query("SELECT * FROM tasks WHERE isCompleted = 0 AND deadline IS NOT NULL AND reminderEnabled = 1")
+    suspend fun getReminderEnabledTasksSnapshot(): List<Task>
+
     @Insert
     suspend fun insertEnergy(record: EnergyRecord)
 
@@ -69,5 +78,4 @@ interface TaskDao {
 
     @Query("UPDATE energy_records SET note = :newNote WHERE id = :id")
     suspend fun updateEnergyNote(id: Int, newNote: String)
-
 }

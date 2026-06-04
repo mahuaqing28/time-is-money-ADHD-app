@@ -10,6 +10,9 @@ interface MutteringDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMuttering(muttering: Muttering)
 
+    @Delete
+    suspend fun deleteMuttering(muttering: Muttering)
+
     // 2. 24:00 Agent 专用：获取所有未处理的原始数据
     @Query("SELECT * FROM mutterings WHERE status = 0 ORDER BY timestamp ASC")
     suspend fun getUnprocessedMutterings(): List<Muttering>
@@ -29,4 +32,23 @@ interface MutteringDao {
     // 6. 垃圾回收：删除过期的琐事（NOISE）
     @Query("DELETE FROM mutterings WHERE category = 'NOISE' AND timestamp < :threshold")
     suspend fun deleteOldNoise(threshold: Long)
+
+    @Query("""
+    UPDATE mutterings
+    SET category = :category,
+        relatedTaskId = :relatedTaskId,
+        priorityScore = :priorityScore,
+        status = :status
+    WHERE id = :id
+""")
+    suspend fun updateMutteringStatus(
+        id: Long,
+        category: MutteringCategory,
+        relatedTaskId: Long?,
+        priorityScore: Int,
+        status: Int
+    )
+
+    @Query("SELECT * FROM mutterings ORDER BY timestamp DESC")
+    fun getAllMutteringsFlow(): Flow<List<Muttering>>
 }
