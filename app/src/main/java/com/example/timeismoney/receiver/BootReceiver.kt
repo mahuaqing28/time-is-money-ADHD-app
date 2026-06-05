@@ -9,7 +9,7 @@ import com.example.timeismoney.reminder.canScheduleExactTaskAlarms
 import com.example.timeismoney.reminder.reschedulePersistedTaskReminders
 import com.example.timeismoney.reminder.scheduleTaskReminderRecovery
 import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
-import com.example.timeismoney.task.scheduleTaskProtocolRefresh
+import com.example.timeismoney.task.scheduleDailyMaintenance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,7 +35,7 @@ class BootReceiver : BroadcastReceiver() {
 
                         val reminderCount = reschedulePersistedTaskReminders(context)
                         scheduleTaskReminderRecovery(context)
-                        scheduleTaskProtocolRefresh(context)
+                        scheduleDailyMaintenance(context)
                         scheduleSpicaPeriodicSync(context)
                         Log.d(
                             BOOT_RECEIVER_LOG_TAG,

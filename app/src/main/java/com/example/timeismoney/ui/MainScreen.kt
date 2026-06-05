@@ -63,12 +63,14 @@ fun MainScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val allTasks by viewModel.allUnfinishedTasks.collectAsState()
     val hasReminderTasks = remember(allTasks) {
-        allTasks.any { it.reminderEnabled && it.deadline != null }
+        // TODO: Update this to check Schedule database for reminderEnabled == true
+        false
     }
     var hasExactAlarmAccess by remember { mutableStateOf(canScheduleExactTaskAlarms(context)) }
     var pendingOpenTaskId by remember(initialOpenTaskId) { mutableStateOf(initialOpenTaskId) }
 
     var showAddTaskDialog by remember { mutableStateOf(false) }
+    var showAddScheduleDialog by remember { mutableStateOf(false) }
     var taskToEdit by remember { mutableStateOf<Task?>(null) }
 
     DisposableEffect(lifecycleOwner, context) {
@@ -124,7 +126,11 @@ fun MainScreen(
             }
         },
         floatingActionButton = {
-            if (pagerState.currentPage != 1) {
+            if (pagerState.currentPage == 0) {
+                FloatingActionButton(onClick = { showAddScheduleDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Schedule")
+                }
+            } else if (pagerState.currentPage == 2) {
                 FloatingActionButton(onClick = { showAddTaskDialog = true }) {
                     Icon(Icons.Default.Add, contentDescription = "Add Task")
                 }
@@ -170,18 +176,21 @@ fun MainScreen(
     if (showAddTaskDialog) {
         AddTaskDialog(
             onDismiss = { showAddTaskDialog = false },
-            onConfirm = { title, deadline, protocol, wakeUpCall, reminderEnabled, reminderMinutesBefore ->
+            onConfirm = { title, description, deadline ->
                 viewModel.addTask(
                     title = title,
-                    description = "",
-                    deadline = deadline,
-                    protocol = protocol,
-                    wakeUpCall = wakeUpCall,
-                    reminderEnabled = reminderEnabled,
-                    reminderMinutesBefore = reminderMinutesBefore
+                    description = description,
+                    deadline = deadline
                 )
                 showAddTaskDialog = false
             }
+        )
+    }
+
+    if (showAddScheduleDialog) {
+        AddScheduleDialog(
+            viewModel = viewModel,
+            onDismiss = { showAddScheduleDialog = false }
         )
     }
 

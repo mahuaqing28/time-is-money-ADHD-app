@@ -28,7 +28,7 @@ import com.example.timeismoney.reminder.canScheduleExactTaskAlarms
 import com.example.timeismoney.reminder.reschedulePersistedTaskReminders
 import com.example.timeismoney.reminder.scheduleTaskReminderRecovery
 import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
-import com.example.timeismoney.task.scheduleTaskProtocolRefresh
+import com.example.timeismoney.task.scheduleDailyMaintenance
 import com.example.timeismoney.ui.EnergyStatsScreen
 import com.example.timeismoney.ui.MainScreen
 import com.example.timeismoney.ui.theme.TimeIsMoneyTheme
@@ -54,8 +54,11 @@ class MainActivity : ComponentActivity() {
         checkNotificationPermission()
         hadExactAlarmAccess = canScheduleExactTaskAlarms(this)
         scheduleTaskReminderRecovery(this)
-        scheduleTaskProtocolRefresh(this)
+        scheduleDailyMaintenance(this)
         scheduleSpicaPeriodicSync(this)
+
+        // Clean up legacy EnergyReminderWorker that might still be running due to WorkManager persistence
+        WorkManager.getInstance(this).cancelAllWorkByTag("com.example.timeismoney.worker.EnergyReminderWorker")
 
         val database = AppDatabase.getInstance(this)
         val taskDao = database.taskDao()

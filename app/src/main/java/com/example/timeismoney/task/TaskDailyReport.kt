@@ -1,7 +1,6 @@
 package com.example.timeismoney.task
 
 import com.example.timeismoney.data.Task
-import com.example.timeismoney.data.TaskProtocol
 import com.example.timeismoney.ui.viewmodel.startOfDayMillis
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -12,15 +11,10 @@ data class TaskDailyReport(
     val completedYesterday: List<Task>,
     val unfinishedYesterday: List<Task>,
     val dueYesterdayCount: Int,
-    val onTimeCount: Int,
-    val investTotalCount: Int,
-    val investCompletedCount: Int
+    val onTimeCount: Int
 ) {
     val punctualityRate: Float
         get() = if (dueYesterdayCount == 0) 1f else onTimeCount.toFloat() / dueYesterdayCount
-
-    val investCompletionRate: Float
-        get() = if (investTotalCount == 0) 1f else investCompletedCount.toFloat() / investTotalCount
 }
 
 internal fun buildTaskDailyReport(
@@ -57,22 +51,12 @@ internal fun buildTaskDailyReport(
         completedAt <= deadline
     }
 
-    val investTasks = tasks.filter { task ->
-        task.protocol == TaskProtocol.INVEST && task.createdAt <= yesterdayEnd
-    }
-    val investCompletedCount = investTasks.count { task ->
-        val completedAt = task.completedAt ?: return@count false
-        completedAt in yesterdayStart..yesterdayEnd
-    }
-
     return TaskDailyReport(
         label = dateLabel,
         completedYesterday = completedYesterday,
         unfinishedYesterday = unfinishedYesterday,
         dueYesterdayCount = dueYesterdayTasks.size,
-        onTimeCount = onTimeCount,
-        investTotalCount = investTasks.size,
-        investCompletedCount = investCompletedCount
+        onTimeCount = onTimeCount
     )
 }
 

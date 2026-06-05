@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.example.timeismoney.data.Task
+import com.example.timeismoney.data.ScheduleWithTask
 import com.example.timeismoney.receiver.AlarmReceiver
 import com.example.timeismoney.reminder.canScheduleExactTaskAlarms
 import kotlin.math.max
@@ -68,26 +69,27 @@ internal fun cancelFocusAlarm(app: android.app.Application, taskId: Int? = null)
     )
 }
 
-internal fun scheduleTaskReminder(app: android.app.Application, task: Task) {
-    if (task.id <= 0) return
+internal fun scheduleTaskReminder(app: android.app.Application, scheduleWithTask: ScheduleWithTask) {
+    val taskId = scheduleWithTask.task.id
+    if (taskId <= 0) return
 
-    val reminderAt = task.computeReminderTriggerTime() ?: run {
-        cancelTaskReminder(app, task.id)
+    val reminderAt = scheduleWithTask.computeReminderTriggerTime() ?: run {
+        cancelTaskReminder(app, taskId)
         return
     }
 
     if (!canUseExactTaskReminder(app)) {
-        cancelTaskReminder(app, task.id)
+        cancelTaskReminder(app, taskId)
         return
     }
 
     val pendingIntent = buildAlarmPendingIntent(
         context = app,
-        requestCode = taskReminderRequestCode(task.id),
-        taskId = task.id,
-        title = task.title,
-        triggerTime = task.deadline ?: reminderAt,
-        minutesBefore = task.reminderMinutesBefore,
+        requestCode = taskReminderRequestCode(taskId),
+        taskId = taskId,
+        title = scheduleWithTask.task.title,
+        triggerTime = scheduleWithTask.task.deadline ?: reminderAt,
+        minutesBefore = scheduleWithTask.schedule.reminderMinutesBefore,
         kind = ALARM_KIND_TASK_REMINDER
     )
     setAlarm(app, reminderAt, pendingIntent)
@@ -108,17 +110,17 @@ internal fun cancelTaskReminder(app: android.app.Application, taskId: Int) {
     )
 }
 
-internal fun rescheduleTaskReminders(app: android.app.Application, tasks: List<Task>) {
-    tasks.forEach { task ->
-        scheduleTaskReminder(app, task)
+internal fun rescheduleTaskReminders(app: android.app.Application, schedules: List<ScheduleWithTask>) {
+    schedules.forEach { scheduleWithTask ->
+        scheduleTaskReminder(app, scheduleWithTask)
     }
 }
 
-internal fun Task.computeReminderTriggerTime(now: Long = System.currentTimeMillis()): Long? {
-    val deadlineMillis = deadline ?: return null
-    if (isCompleted || !reminderEnabled) return null
+internal fun ScheduleWithTask.computeReminderTriggerTime(now: Long = System.currentTimeMillis()): Long? {
+    val deadlineMillis = task.deadline ?: return null
+    if (task.isCompleted || !schedule.reminderEnabled) return null
 
-    val reminderAt = deadlineMillis - reminderMinutesBefore.coerceAtLeast(0) * 60_000L
+    val reminderAt = deadlineMillis - schedule.reminderMinutesBefore.coerceAtLeast(0) * 60_000L
     if (deadlineMillis <= now) return null
     return max(now + 1_000L, reminderAt)
 }

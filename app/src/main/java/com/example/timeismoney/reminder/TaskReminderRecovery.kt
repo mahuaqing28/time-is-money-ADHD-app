@@ -37,9 +37,9 @@ internal fun openExactAlarmSettings(context: Context) {
 
 internal suspend fun reschedulePersistedTaskReminders(context: Context): Int = withContext(Dispatchers.IO) {
     val app = context.applicationContext as? Application ?: return@withContext 0
-    val reminderTasks = AppDatabase.getInstance(app).taskDao().getReminderEnabledTasksSnapshot()
-    rescheduleTaskReminders(app, reminderTasks)
-    reminderTasks.size
+    val reminderSchedules = AppDatabase.getInstance(app).scheduleDao().getReminderEnabledSchedules()
+    rescheduleTaskReminders(app, reminderSchedules)
+    reminderSchedules.size
 }
 
 internal fun scheduleTaskReminderRecovery(context: Context) {

@@ -10,34 +10,34 @@ import androidx.work.WorkerParameters
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
-private const val TASK_PROTOCOL_WORK_LOG_TAG = "TaskProtocolRefresh"
-internal const val TASK_PROTOCOL_REFRESH_WORK_NAME = "TaskProtocolRefresh"
+private const val DAILY_MAINTENANCE_LOG_TAG = "DailyMaintenance"
+internal const val DAILY_MAINTENANCE_WORK_NAME = "DailyMaintenanceWorker"
 
-class TaskProtocolRefreshWorker(
+class DailyMaintenanceWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
         val application = applicationContext as? android.app.Application ?: return Result.failure()
-        val result = refreshTaskProtocols(application)
+        performDailyScheduleMaintenance(application)
         Log.d(
-            TASK_PROTOCOL_WORK_LOG_TAG,
-            "Refreshed ${result.refreshedInvestCount} invest tasks from periodic worker"
+            DAILY_MAINTENANCE_LOG_TAG,
+            "Performed daily schedule maintenance from periodic worker"
         )
         return Result.success()
     }
 }
 
-internal fun scheduleTaskProtocolRefresh(context: Context, now: Long = System.currentTimeMillis()) {
+internal fun scheduleDailyMaintenance(context: Context, now: Long = System.currentTimeMillis()) {
     val initialDelay = calculateDelayUntilNextDayStart(now)
-    val request = PeriodicWorkRequestBuilder<TaskProtocolRefreshWorker>(1, TimeUnit.DAYS)
+    val request = PeriodicWorkRequestBuilder<DailyMaintenanceWorker>(1, TimeUnit.DAYS)
         .setInitialDelay(initialDelay, TimeUnit.MILLISECONDS)
-        .addTag(TASK_PROTOCOL_REFRESH_WORK_NAME)
+        .addTag(DAILY_MAINTENANCE_WORK_NAME)
         .build()
 
     WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-        TASK_PROTOCOL_REFRESH_WORK_NAME,
+        DAILY_MAINTENANCE_WORK_NAME,
         ExistingPeriodicWorkPolicy.UPDATE,
         request
     )

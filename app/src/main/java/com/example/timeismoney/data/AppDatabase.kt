@@ -8,8 +8,8 @@ import androidx.room.TypeConverters
 
 
 @Database(
-    entities = [Task::class, EnergyRecord::class, Muttering::class],
-    version = 3,
+    entities = [Task::class, EnergyRecord::class, Muttering::class, Schedule::class],
+    version = 5,
     autoMigrations = [
         androidx.room.AutoMigration(from = 1, to = 2),
         androidx.room.AutoMigration(from = 2, to = 3)
@@ -21,6 +21,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun taskDao(): TaskDao
     abstract fun mutteringDao(): MutteringDao
+    abstract fun scheduleDao(): ScheduleDao
+
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -32,7 +34,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "task_database"
                 )
-                .build()
+                    .fallbackToDestructiveMigration()
+                    .build()
                 INSTANCE = instance
                 instance
             }

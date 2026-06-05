@@ -16,20 +16,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,9 +48,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.example.timeismoney.data.Task
-import com.example.timeismoney.task.TaskDailyReport
-import com.example.timeismoney.ui.components.FireworksCheckbox
+import com.example.timeismoney.data.Schedule
+import com.example.timeismoney.data.ScheduleType
+import com.example.timeismoney.data.ScheduleWithTask
+import com.example.timeismoney.components.FireworksCheckbox
 import com.example.timeismoney.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,25 +61,44 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import java.util.Calendar
+import kotlin.math.max
+
 @Composable
 fun TodayScreen(
     viewModel: MainViewModel,
     onTaskClick: (Task) -> Unit
 ) {
-    val tasks by viewModel.tasksDueToday.collectAsState()
+    val schedules by viewModel.todaySchedules.collectAsState()
     val allTasks by viewModel.allUnfinishedTasks.collectAsState()
     val dailyReport by viewModel.dailyReport.collectAsState()
     val taskMap = remember(allTasks) { allTasks.associateBy { it.id } }
-    val spotlightTask = remember(tasks) {
-        tasks
-            .filterNot { it.isCompleted }
+    
+    val spotlightSchedule = remember(schedules) {
+        schedules
+            .filterNot { it.task.isCompleted }
             .minWithOrNull(
-                compareBy<Task> { it.deadline ?: Long.MAX_VALUE }
-                    .thenByDescending { it.priority }
+                compareBy<ScheduleWithTask> { it.task.deadline ?: Long.MAX_VALUE }
+                    .thenByDescending { it.task.priority }
             )
     }
-    val overdueCount = remember(tasks) {
-        tasks.count { !it.isCompleted && (it.deadline?.let { deadline -> deadline < System.currentTimeMillis() } == true) }
+    
+    val overdueCount = remember(schedules) {
+        schedules.count { !it.task.isCompleted && (it.task.deadline?.let { deadline -> deadline < System.currentTimeMillis() } == true) }
+    }
+
+    val (timeBlockSchedules, floatingSchedules) = remember(schedules) {
+        schedules.partition { 
+            it.schedule.type == ScheduleType.TIME_BLOCK.name && 
+            it.schedule.startTime != null && 
+            it.schedule.endTime != null 
+        }
     }
 
     Box(
@@ -89,452 +114,53 @@ fun TodayScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
+            contentPadding = PaddingValues(top = 24.dp, bottom = 80.dp)
         ) {
             item {
-                YesterdayReviewCard(dailyReport)
-                Spacer(modifier = Modifier.height(16.dp))
-                TodayOverviewCard(
-                    totalCount = tasks.size,
-                    overdueCount = overdueCount
-                )
-                if (spotlightTask != null) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    TodaySpotlightCard(
-                        task = spotlightTask,
-                        onTaskClick = { onTaskClick(spotlightTask) }
-                    )
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-            }
-
-            item {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
                         Text(
-                            "今日推进",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontWeight = FontWeight.Bold
+                            text = "今日日程",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF111827)
                         )
                         Text(
-                            "先完成最该动的那几件事。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp)
-                    ) {
-                        Text(
-                            text = "${tasks.size} 项",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "有条不紊地度过今天",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF6B7280)
                         )
                     }
                 }
-            }
 
-            if (tasks.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("今天没有紧急任务，享受生活吧！", color = Color.Gray)
-                        }
-                    }
-                }
-            } else {
-                itemsIndexed(
-                    items = tasks,
-                    key = { _, task -> task.id }
-                ) { index, task ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        val parentTitle = task.parentId?.let { taskMap[it]?.title }
-
-                        MinimalTaskItem(
-                            task = task,
-                            parentTaskTitle = parentTitle,
-                            onTaskClick = { onTaskClick(task) },
-                            onToggleComplete = { viewModel.toggleCompletion(task) }
-                        )
-                    }
-
-                    if (index < tasks.lastIndex) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TodaySpotlightCard(
-    task: Task,
-    onTaskClick: () -> Unit
-) {
-    val isOverdue = task.deadline?.let { it < System.currentTimeMillis() } == true
-    val timeText = remember(task.deadline) {
-        task.deadline?.let {
-            val format = if (android.text.format.DateUtils.isToday(it)) {
-                SimpleDateFormat("HH:mm", Locale.getDefault())
-            } else {
-                SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-            }
-            format.format(Date(it))
-        } ?: "未排期"
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onTaskClick() },
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1D4ED8)),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AssistChip(
-                    onClick = onTaskClick,
-                    label = { Text("现在最该动", color = Color(0xFF1D4ED8)) }
-                )
-                if (task.reminderEnabled) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.92f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "提前${task.reminderMinutesBefore}分提醒",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.92f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = task.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (!task.description.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = task.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = if (isOverdue) "已经超过截止时间" else "截止时间",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.74f)
+                if (floatingSchedules.isNotEmpty()) {
+                    FloatingScheduleRow(
+                        schedules = floatingSchedules,
+                        taskMap = taskMap,
+                        onTaskClick = onTaskClick,
+                        onToggleComplete = { viewModel.toggleCompletion(it) },
+                        onDeleteSchedule = { viewModel.deleteSchedule(it) }
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = timeText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                Button(onClick = onTaskClick) {
-                    Text("打开任务")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun YesterdayReviewCard(
-    report: TaskDailyReport
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(260.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.96f)
-        ),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.TrendingUp, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    "${report.label} 复盘",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                AssistChip(
-                    onClick = {},
-                    label = { Text("昨日", style = MaterialTheme.typography.labelSmall) },
-                    modifier = Modifier.height(24.dp)
+                TimelineCanvas(
+                    schedules = timeBlockSchedules,
+                    taskMap = taskMap,
+                    onTaskClick = onTaskClick,
+                    onToggleComplete = { viewModel.toggleCompletion(it) },
+                    onDeleteSchedule = { viewModel.deleteSchedule(it) }
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "把昨天的完成、拖延和定投执行情况快速看清楚。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ReviewMetricCard(
-                    label = "完成",
-                    value = report.completedYesterday.size.toString(),
-                    icon = Icons.Default.CheckCircle,
-                    tint = Color(0xFF15803D),
-                    modifier = Modifier.weight(1f)
-                )
-                ReviewMetricCard(
-                    label = "未完成",
-                    value = report.unfinishedYesterday.size.toString(),
-                    icon = Icons.Default.Schedule,
-                    tint = Color(0xFFB91C1C),
-                    modifier = Modifier.weight(1f)
-                )
-                ReviewMetricCard(
-                    label = "准时度",
-                    value = formatPercent(report.punctualityRate),
-                    icon = Icons.AutoMirrored.Filled.TrendingUp,
-                    tint = Color(0xFF1D4ED8),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (report.investTotalCount > 0) {
-                Surface(
-                    color = Color(0xFFEFF6FF),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "定投执行",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "昨日完成 ${report.investCompletedCount}/${report.investTotalCount}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = formatPercent(report.investCompletionRate),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1D4ED8)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            ReviewTaskPreview(
-                completedTitles = report.completedYesterday.map { it.title },
-                unfinishedTitles = report.unfinishedYesterday.map { it.title }
-            )
         }
     }
 }
 
-@Composable
-private fun ReviewMetricCard(
-    label: String,
-    value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = tint.copy(alpha = 0.08f),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = tint
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReviewTaskPreview(
-    completedTitles: List<String>,
-    unfinishedTitles: List<String>
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = if (completedTitles.isEmpty()) {
-                "昨天还没有记录到完成项。"
-            } else {
-                "已完成：${completedTitles.take(3).joinToString("、")}"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = if (unfinishedTitles.isEmpty()) {
-                "昨日到期任务都已处理完。"
-            } else {
-                "待补位：${unfinishedTitles.take(2).joinToString("、")}"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun TodayOverviewCard(
-    totalCount: Int,
-    overdueCount: Int
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f)),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OverviewStat(
-                label = "今日任务",
-                value = totalCount.toString(),
-                tint = Color(0xFF2563EB),
-                modifier = Modifier.weight(1f)
-            )
-            OverviewStat(
-                label = "超期任务",
-                value = overdueCount.toString(),
-                tint = Color(0xFFDC2626),
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun OverviewStat(
-    label: String,
-    value: String,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = tint.copy(alpha = 0.08f),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = tint
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
+// Rendered floating schedules row
 
 @Composable
 fun MinimalTaskItem(
@@ -601,13 +227,6 @@ fun MinimalTaskItem(
                         color = Color.Gray
                     )
                 }
-                if (task.reminderEnabled && task.deadline != null) {
-                    Text(
-                        text = if (parentTaskTitle != null) " • 提前${task.reminderMinutesBefore}分提醒" else "提前${task.reminderMinutesBefore}分提醒",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
         }
 
@@ -628,6 +247,395 @@ fun MinimalTaskItem(
     }
 }
 
+@Composable
+fun FloatingScheduleRow(
+    schedules: List<ScheduleWithTask>,
+    taskMap: Map<Int, Task>,
+    onTaskClick: (Task) -> Unit,
+    onToggleComplete: (Task) -> Unit,
+    onDeleteSchedule: (Schedule) -> Unit
+) {
+    Column {
+        Text(
+            "浮动任务区",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            items(schedules) { scheduleWithTask ->
+                val task = scheduleWithTask.task
+                Card(
+                    modifier = Modifier.width(260.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    val parentTitle = task.parentId?.let { taskMap[it]?.title }
+                    MinimalTaskItem(
+                        task = task,
+                        parentTaskTitle = parentTitle,
+                        onTaskClick = { onTaskClick(task) },
+                        onToggleComplete = { onToggleComplete(task) },
+                        trailingContent = {
+                            IconButton(onClick = { onDeleteSchedule(scheduleWithTask.schedule) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete Schedule", tint = Color.Gray, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TimelineCanvas(
+    schedules: List<ScheduleWithTask>,
+    taskMap: Map<Int, Task>,
+    onTaskClick: (Task) -> Unit,
+    onToggleComplete: (Task) -> Unit,
+    onDeleteSchedule: (Schedule) -> Unit
+) {
+    val startHour = 0
+    val endHour = 24
+    val hourHeight = 60.dp
+    val totalHeight = hourHeight * (endHour - startHour)
+
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "时间轴视图",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "规划时间块: ${schedules.size}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalHeight)
+                .drawBehind {
+                    val lineColor = Color.LightGray.copy(alpha = 0.4f)
+                    val strokeWidth = 1.dp.toPx()
+                    val hourHeightPx = hourHeight.toPx()
+                    for (i in 0..(endHour - startHour)) {
+                        val y = i * hourHeightPx
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(60.dp.toPx(), y),
+                            end = Offset(size.width, y),
+                            strokeWidth = strokeWidth
+                        )
+                    }
+                }
+        ) {
+            // Hours Column
+            Column(
+                modifier = Modifier
+                    .width(60.dp)
+                    .height(totalHeight)
+            ) {
+                for (i in startHour..endHour) {
+                    Text(
+                        text = "${i.toString().padStart(2, '0')}:00",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.Gray,
+                        modifier = Modifier
+                            .height(hourHeight)
+                            .offset(y = (-8).dp)
+                            .padding(end = 8.dp)
+                            .align(Alignment.End)
+                    )
+                }
+            }
+
+            // Events Box - must have explicit height so offset children are not clipped
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(totalHeight)
+                    .padding(start = 60.dp)
+            ) {
+                schedules.forEach { scheduleWithTask ->
+                    val startMin = getMinutesOfDay(scheduleWithTask.schedule.startTime ?: 0)
+                    val endMin   = getMinutesOfDay(scheduleWithTask.schedule.endTime   ?: 0)
+                    if (endMin > startMin && endMin > startHour * 60) {
+                        val boundedStart = max(startMin, startHour * 60)
+                        val boundedEnd   = minOf(endMin, endHour * 60)
+                        val topDp   = hourHeight * ((boundedStart - startHour * 60) / 60f)
+                        val blockH  = androidx.compose.ui.unit.max(
+                            hourHeight * ((boundedEnd - boundedStart) / 60f), 40.dp
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 12.dp)
+                                .height(blockH)
+                                .absoluteOffset(y = topDp)
+                        ) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable { onTaskClick(scheduleWithTask.task) },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Color(0xFF0F766E).copy(alpha = 0.95f)
+                                ),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val timeFormat = remember {
+                                            SimpleDateFormat("HH:mm", Locale.getDefault())
+                                        }
+                                        Text(
+                                            text = scheduleWithTask.task.title,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${timeFormat.format(Date(scheduleWithTask.schedule.startTime!!))} - ${timeFormat.format(Date(scheduleWithTask.schedule.endTime!!))}",
+                                            color = Color.White.copy(alpha = 0.8f),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteSchedule(scheduleWithTask.schedule) },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Delete",
+                                            tint = Color.White.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun getMinutesOfDay(timeMillis: Long): Int {
+    val cal = Calendar.getInstance().apply { timeInMillis = timeMillis }
+    return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+}
+
 private fun formatPercent(value: Float): String {
     return "${(value * 100).toInt()}%"
+}
+
+@Composable
+fun AddScheduleDialog(
+    viewModel: MainViewModel,
+    onDismiss: () -> Unit
+) {
+    val allTasks by viewModel.allUnfinishedTasks.collectAsState()
+    val taskMap = remember(allTasks) { allTasks.associateBy { it.id } }
+    val schedulableTasks = remember(allTasks) {
+        val parentIds = allTasks.mapNotNull { it.parentId }.toSet()
+        allTasks.filter { it.id !in parentIds }
+    }
+
+    var expanded by remember { mutableStateOf(false) }
+    var selectedTask by remember { mutableStateOf<Task?>(null) }
+    var isTimeBlock by remember { mutableStateOf(false) }
+    var startTime by remember { mutableStateOf<Long?>(null) }
+    var endTime by remember { mutableStateOf<Long?>(null) }
+    var reminderEnabled by remember { mutableStateOf(false) }
+    var reminderMinutesBefore by remember { mutableStateOf("10") }
+    val context = LocalContext.current
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    val selectedTaskDisplayText = remember(selectedTask, taskMap) {
+        selectedTask?.let { task ->
+            if (task.parentId != null) {
+                val parentName = taskMap[task.parentId]?.title ?: "父任务"
+                "$parentName > ${task.title}"
+            } else {
+                task.title
+            }
+        } ?: ""
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = Color.White,
+            tonalElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Text("新建日程", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111827))
+
+                // Select Task
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = selectedTaskDisplayText,
+                        onValueChange = { },
+                        readOnly = true,
+                        placeholder = { Text("点击选择任务", color = Color(0xFF9CA3AF)) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = true },
+                        enabled = false,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            disabledTextColor = Color(0xFF111827),
+                            disabledBorderColor = Color(0xFFE5E7EB),
+                            disabledContainerColor = Color(0xFFF9FAFB)
+                        )
+                    )
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.fillMaxWidth(0.8f).heightIn(max = 300.dp).background(Color.White)
+                    ) {
+                        schedulableTasks.forEach { task ->
+                            val displayText = if (task.parentId != null) {
+                                val parentName = taskMap[task.parentId]?.title ?: "父任务"
+                                "$parentName > ${task.title}"
+                            } else {
+                                task.title
+                            }
+                            DropdownMenuItem(
+                                text = { Text(displayText, color = Color(0xFF374151)) },
+                                onClick = {
+                                    selectedTask = task
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Schedule Type
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F4F6)),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(0.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("精确时间段 (时间块)", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Color(0xFF1F2937))
+                            Switch(checked = isTimeBlock, onCheckedChange = { isTimeBlock = it })
+                        }
+
+                        if (isTimeBlock) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable { showDateTimePicker(context, startTime ?: System.currentTimeMillis()) { startTime = it } },
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Box(modifier = Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
+                                        Text(startTime?.let { timeFormat.format(Date(it)) } ?: "开始时间", color = Color(0xFF4B5563), fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable { showDateTimePicker(context, endTime ?: System.currentTimeMillis()) { endTime = it } },
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Box(modifier = Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
+                                        Text(endTime?.let { timeFormat.format(Date(it)) } ?: "结束时间", color = Color(0xFF4B5563), fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Reminder Settings
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F4F6)),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(0.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("到期前提醒", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Color(0xFF1F2937))
+                            Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
+                        }
+                        if (reminderEnabled) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = reminderMinutesBefore,
+                                onValueChange = { if (it.all(Char::isDigit)) reminderMinutesBefore = it },
+                                label = { Text("提前多少分钟") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    unfocusedBorderColor = Color(0xFFE5E7EB),
+                                    focusedBorderColor = Color(0xFF0F766E),
+                                    unfocusedContainerColor = Color.White,
+                                    focusedContainerColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("取消", color = Color(0xFF6B7280), fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            selectedTask?.let { task ->
+                                viewModel.addSchedule(
+                                    taskId = task.id,
+                                    type = if (isTimeBlock) ScheduleType.TIME_BLOCK else ScheduleType.FLOATING,
+                                    startTime = startTime,
+                                    endTime = endTime,
+                                    reminderEnabled = reminderEnabled,
+                                    reminderMinutesBefore = reminderMinutesBefore.toIntOrNull() ?: 10
+                                )
+                                onDismiss()
+                            }
+                        },
+                        enabled = selectedTask != null && (!isTimeBlock || startTime != null),
+                        modifier = Modifier.weight(1f),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                    ) {
+                        Text("保存排期", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }

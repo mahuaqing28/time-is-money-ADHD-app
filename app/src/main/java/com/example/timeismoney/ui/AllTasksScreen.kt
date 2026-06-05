@@ -63,8 +63,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.timeismoney.data.Task
-import com.example.timeismoney.data.TaskProtocol
-import com.example.timeismoney.service.AnchorFloatingService
 import com.example.timeismoney.spica.SpicaBridgeSettingsStore
 import com.example.timeismoney.spica.requestSpicaScheduleSync
 import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
@@ -84,9 +82,6 @@ fun AllTasksScreen(
 ) {
     val allUnfinished by viewModel.allUnfinishedTasks.collectAsState()
     val completedTasks by viewModel.completedTasks.collectAsState()
-    val anchorTask = remember(allUnfinished) {
-        allUnfinished.find { it.protocol == TaskProtocol.ANCHOR && !it.isCompleted }
-    }
     val groupedTasks = remember(allUnfinished) {
         val parents = allUnfinished.filter { it.parentId == null }
         val childrenMap = allUnfinished.filter { it.parentId != null }
@@ -119,12 +114,21 @@ fun AllTasksScreen(
         }
     }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 100.dp)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFFF4F8FF), Color(0xFFF9FBF7))
+                )
+            )
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 100.dp)
+        ) {
         item {
             Spacer(modifier = Modifier.height(16.dp))
             SpicaSyncSettingsCard(
@@ -158,35 +162,6 @@ fun AllTasksScreen(
                     }
                 }
             )
-        }
-
-        if (anchorTask != null) {
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                ADHDAnchorLauncher(
-                    anchorTask = anchorTask,
-                    onFinished = {}
-                )
-                Button(
-                    onClick = {
-                        if (android.provider.Settings.canDrawOverlays(context)) {
-                            val intent = Intent(context, AnchorFloatingService::class.java)
-                            context.startService(intent)
-                        } else {
-                            val intent = Intent(
-                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                android.net.Uri.parse("package:${context.packageName}")
-                            )
-                            context.startActivity(intent)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                ) {
-                    Icon(Icons.Default.ElectricBolt, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("激活后台制动球")
-                }
-            }
         }
         item {
             Column(
@@ -301,6 +276,7 @@ fun AllTasksScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -398,106 +374,6 @@ private fun SpicaSyncSettingsCard(
     }
 }
 
-@Composable
-fun ADHDAnchorLauncher(
-    anchorTask: Task,
-    onFinished: () -> Unit
-) {
-    var timerState by remember { mutableStateOf(5) }
-    var isRunning by remember { mutableStateOf(false) }
-    var showWakeUpCall by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isRunning) {
-        if (isRunning) {
-            while (timerState > 0) {
-                delay(1000L)
-                timerState--
-            }
-            showWakeUpCall = true
-        }
-    }
-
-    if (showWakeUpCall) {
-        FullScreenWakeUp(
-            message = anchorTask.wakeUpCall ?: "现在就去做，别再被屏幕拖住了。",
-            onActionClicked = {
-                showWakeUpCall = false
-                isRunning = false
-                onFinished()
-            }
-        )
-    } else {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!isRunning) {
-                    Text("准备开启锚点：${anchorTask.title}", fontWeight = FontWeight.Bold)
-                    Button(onClick = { isRunning = true }) { Text("5-4-3-2-1 启动") }
-                } else {
-                    Text("专注，立刻脱离屏幕", color = MaterialTheme.colorScheme.error)
-                    Text(
-                        "$timerState",
-                        style = MaterialTheme.typography.displayLarge,
-                        fontWeight = FontWeight.Black
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun FullScreenWakeUp(
-    message: String,
-    onActionClicked: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.95f))
-            .clickable(enabled = false) { }
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                tint = Color.Red,
-                modifier = Modifier.size(64.dp)
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "警报：引力脱离",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.LightGray,
-                textAlign = TextAlign.Center,
-                lineHeight = 28.sp
-            )
-            Spacer(modifier = Modifier.height(48.dp))
-            Button(
-                onClick = onActionClicked,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Red),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text("我已放下手机，开始动作", color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
 
 @Composable
 fun SectionHeader(title: String, icon: ImageVector) {
@@ -617,8 +493,8 @@ fun TaskCardItem(
 fun EmptyStateView() {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(2.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.8f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(24.dp)
     ) {
         Box(
@@ -628,14 +504,22 @@ fun EmptyStateView() {
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Default.DoneAll,
-                    null,
-                    tint = Color.Green.copy(alpha = 0.5f),
-                    modifier = Modifier.size(48.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("暂无待办，去收集一点灵感吧", color = Color.Gray)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFFF0FDF4),
+                    modifier = Modifier.size(72.dp)
+                ) {
+                    Icon(
+                        Icons.Default.DoneAll,
+                        null,
+                        tint = Color(0xFF22C55E),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Text("全部完成了！", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF111827))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("暂无待办，去收集一点灵感吧", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B7280))
             }
         }
     }

@@ -44,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -76,11 +78,24 @@ fun ActionScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text("大脑缓冲区", style = MaterialTheme.typography.titleLarge) })
-        }
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFFF4F8FF), Color(0xFFF9FBF7))
+                )
+            )
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { Text("大脑缓冲区", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111827)) },
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+            }
+        ) { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -150,6 +165,7 @@ fun ActionScreen(
             }
         }
     }
+}
 }
 
 @Composable
@@ -261,25 +277,29 @@ private fun CategoryOverview(
         SummaryPill(
             label = "待整理",
             value = pendingCount,
-            containerColor = Color(0xFFE8EEF2),
+            containerColor = Color(0xFFF3F4F6),
+            contentColor = Color(0xFF4B5563),
             modifier = Modifier.weight(1f)
         )
         SummaryPill(
             label = "想法",
             value = ideaCount,
-            containerColor = Color(0xFFEAF8EE),
+            containerColor = Color(0xFFECFDF5),
+            contentColor = Color(0xFF047857),
             modifier = Modifier.weight(1f)
         )
         SummaryPill(
             label = "断点",
             value = breakpointCount,
-            containerColor = Color(0xFFFFF1EA),
+            containerColor = Color(0xFFFFF7ED),
+            contentColor = Color(0xFFC2410C),
             modifier = Modifier.weight(1f)
         )
         SummaryPill(
             label = "情绪",
             value = emotionCount,
-            containerColor = Color(0xFFFFEEF5),
+            containerColor = Color(0xFFFDF2F8),
+            contentColor = Color(0xFFBE185D),
             modifier = Modifier.weight(1f)
         )
     }
@@ -290,6 +310,7 @@ private fun SummaryPill(
     label: String,
     value: Int,
     containerColor: Color,
+    contentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -304,12 +325,13 @@ private fun SummaryPill(
             Text(
                 text = value.toString(),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.Bold,
+                color = contentColor
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = contentColor.copy(alpha = 0.8f)
             )
         }
     }

@@ -1,4 +1,4 @@
-package com.example.timeismoney.ui.components
+package com.example.timeismoney.components
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.cos

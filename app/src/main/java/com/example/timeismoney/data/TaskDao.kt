@@ -50,7 +50,7 @@ interface TaskDao {
     suspend fun deleteSubTasks(parentId: Int)
 
     @Query("SELECT * FROM tasks WHERE isCompleted = 0")
-    fun getAllUnfinishedTasks(): Flow<List<Task>> // 必须有
+    fun getAllUnfinishedTasks(): Flow<List<Task>>
 
     @Query("SELECT * FROM tasks")
     fun getAllTasks(): Flow<List<Task>>
@@ -58,20 +58,14 @@ interface TaskDao {
     @Query("SELECT * FROM tasks")
     suspend fun getAllTasksSnapshot(): List<Task>
 
-    @Query("SELECT * FROM tasks WHERE isCompleted = 0") // 假设你有一个标记是否完成的字段
+    @Query("SELECT * FROM tasks WHERE isCompleted = 0")
     suspend fun getAllActiveTasksSnapshot(): List<Task>
-
-    @Query("SELECT * FROM tasks WHERE isCompleted = 0 AND deadline IS NOT NULL AND reminderEnabled = 1")
-    suspend fun getReminderEnabledTasksSnapshot(): List<Task>
 
     @Insert
     suspend fun insertEnergy(record: EnergyRecord)
 
     @Query("SELECT * FROM energy_records WHERE dateStr = :date ORDER BY timestamp ASC")
     fun getEnergyRecordsByDate(date: String): Flow<List<EnergyRecord>>
-
-    @Query("SELECT * FROM tasks WHERE protocol = :protocol AND isCompleted = 0 LIMIT 1")
-    fun getActiveTriggerSnapshot(protocol: TaskProtocol = TaskProtocol.ANCHOR): Task?
 
     @Query("SELECT * FROM energy_records WHERE dateStr = :date ORDER BY timestamp ASC")
     suspend fun getEnergyRecordsByDateSync(date: String): List<EnergyRecord>

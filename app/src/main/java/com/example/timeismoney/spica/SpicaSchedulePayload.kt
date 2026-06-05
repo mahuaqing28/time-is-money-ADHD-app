@@ -56,19 +56,12 @@ private fun taskToJson(task: Task): JSONObject {
         .put("id", task.id)
         .put("title", task.title)
         .put("description", task.description ?: "")
-        .put("protocol", task.protocol.name)
-        .put("protocol_label", task.protocol.label)
         .put("deadline_ms", task.deadline ?: JSONObject.NULL)
         .put("is_completed", task.isCompleted)
         .put("completed_at_ms", task.completedAt ?: JSONObject.NULL)
         .put("parent_id", task.parentId ?: JSONObject.NULL)
         .put("created_at_ms", task.createdAt)
-        .put("started_at_ms", task.startedAt ?: JSONObject.NULL)
         .put("priority", task.priority)
-        .put("reminder_enabled", task.reminderEnabled)
-        .put("reminder_minutes_before", task.reminderMinutesBefore)
-        .put("min_minutes", task.minMinutes ?: JSONObject.NULL)
-        .put("max_minutes", task.maxMinutes ?: JSONObject.NULL)
 }
 
 private fun deviceId(context: Context): String {
