@@ -3,6 +3,8 @@ package com.example.timeismoney.spica
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import com.example.timeismoney.data.Schedule
+import com.example.timeismoney.data.ScheduleWithTask
 import com.example.timeismoney.data.Task
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,15 +17,18 @@ import java.util.TimeZone
 internal fun buildSpicaScheduleSnapshot(
     context: Context,
     tasks: List<Task>,
+    schedules: List<ScheduleWithTask>,
     now: Long = System.currentTimeMillis()
 ): JSONObject {
     val todayStart = startOfDayMillis(now)
     val todayEnd = endOfDayMillis(now)
+    val taskIdsInSchedules = schedules.map { it.task.id }.toSet()
     val todayTasks = tasks
         .filter { task ->
             val deadline = task.deadline
             val completedAt = task.completedAt
             when {
+                task.id in taskIdsInSchedules -> true
                 deadline != null && deadline <= todayEnd && !task.isCompleted -> true
                 deadline != null && deadline in todayStart..todayEnd -> true
                 completedAt != null && completedAt in todayStart..todayEnd -> true
@@ -49,6 +54,9 @@ internal fun buildSpicaScheduleSnapshot(
         .put("tasks", JSONArray().also { array ->
             todayTasks.forEach { array.put(taskToJson(it)) }
         })
+        .put("schedules", JSONArray().also { array ->
+            schedules.forEach { array.put(scheduleToJson(it.schedule)) }
+        })
 }
 
 private fun taskToJson(task: Task): JSONObject {
@@ -62,6 +70,18 @@ private fun taskToJson(task: Task): JSONObject {
         .put("parent_id", task.parentId ?: JSONObject.NULL)
         .put("created_at_ms", task.createdAt)
         .put("priority", task.priority)
+}
+
+private fun scheduleToJson(schedule: Schedule): JSONObject {
+    return JSONObject()
+        .put("id", schedule.id)
+        .put("task_id", schedule.taskId)
+        .put("date", schedule.dateStr)
+        .put("type", schedule.type)
+        .put("start_time_ms", schedule.startTime ?: JSONObject.NULL)
+        .put("end_time_ms", schedule.endTime ?: JSONObject.NULL)
+        .put("reminder_enabled", schedule.reminderEnabled)
+        .put("reminder_minutes_before", schedule.reminderMinutesBefore)
 }
 
 private fun deviceId(context: Context): String {

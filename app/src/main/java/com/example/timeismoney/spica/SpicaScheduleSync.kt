@@ -7,6 +7,9 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class SpicaSyncResult(
     val success: Boolean,
@@ -27,11 +30,19 @@ suspend fun syncSpicaScheduleSnapshot(context: Context): SpicaSyncResult = withC
         return@withContext result
     }
 
-    val tasks = AppDatabase.getInstance(appContext).taskDao().getAllTasksSnapshot()
-    val payload = buildSpicaScheduleSnapshot(appContext, tasks)
+    val database = AppDatabase.getInstance(appContext)
+    val now = System.currentTimeMillis()
+    val today = dateString(now)
+    val tasks = database.taskDao().getAllTasksSnapshot()
+    val schedules = database.scheduleDao().getSchedulesWithTaskByDateSnapshot(today)
+    val payload = buildSpicaScheduleSnapshot(appContext, tasks, schedules, now)
     val result = postJson(settings.bridgeUrl, settings.token, payload.toString())
     settingsStore.recordSyncResult(result.success, result.message)
     result
+}
+
+private fun dateString(timestamp: Long): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(timestamp))
 }
 
 private fun postJson(bridgeUrl: String, token: String, body: String): SpicaSyncResult {

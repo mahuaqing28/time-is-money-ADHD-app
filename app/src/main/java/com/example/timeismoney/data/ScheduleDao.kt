@@ -29,6 +29,10 @@ interface ScheduleDao {
     @Query("SELECT * FROM schedules WHERE dateStr = :date ORDER BY startTime ASC, id ASC")
     fun getSchedulesWithTaskByDate(date: String): Flow<List<ScheduleWithTask>>
 
+    @Transaction
+    @Query("SELECT * FROM schedules WHERE dateStr = :date ORDER BY startTime ASC, id ASC")
+    suspend fun getSchedulesWithTaskByDateSnapshot(date: String): List<ScheduleWithTask>
+
     @Query("SELECT * FROM schedules WHERE taskId = :taskId")
     suspend fun getSchedulesByTaskId(taskId: Int): List<Schedule>
 
