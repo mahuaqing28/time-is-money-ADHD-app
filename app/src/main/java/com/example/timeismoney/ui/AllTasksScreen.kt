@@ -22,23 +22,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.timeismoney.data.Task
 import com.example.timeismoney.spica.SpicaBridgeSettingsStore
+import com.example.timeismoney.spica.SpicaPublicStatusStore
 import com.example.timeismoney.spica.requestSpicaScheduleSync
 import com.example.timeismoney.spica.scheduleSpicaPeriodicSync
 import com.example.timeismoney.spica.syncSpicaScheduleSnapshot
@@ -100,12 +108,17 @@ fun AllTasksScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val settingsStore = remember(context) { SpicaBridgeSettingsStore(context) }
+    val publicStatusStore = remember(context) { SpicaPublicStatusStore(context) }
     var spicaSettings by remember { mutableStateOf(settingsStore.read()) }
+    var publicStatus by remember { mutableStateOf(publicStatusStore.read()) }
     var bridgeUrl by remember(spicaSettings.bridgeUrl) { mutableStateOf(spicaSettings.bridgeUrl) }
     var bridgeToken by remember(spicaSettings.token) { mutableStateOf(spicaSettings.token) }
     var spicaSyncEnabled by remember(spicaSettings.syncEnabled) {
         mutableStateOf(spicaSettings.syncEnabled)
     }
+    var tagline by remember(publicStatus.tagline) { mutableStateOf(publicStatus.tagline) }
+    var funnyStatus by remember(publicStatus.funnyStatus) { mutableStateOf(publicStatus.funnyStatus) }
+    var todayBgm by remember(publicStatus.todayBgm) { mutableStateOf(publicStatus.todayBgm) }
     var isSpicaSyncing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -138,12 +151,20 @@ fun AllTasksScreen(
                 lastSyncAt = spicaSettings.lastSyncAt,
                 lastSyncMessage = spicaSettings.lastSyncMessage,
                 isSyncing = isSpicaSyncing,
+                tagline = tagline,
+                funnyStatus = funnyStatus,
+                todayBgm = todayBgm,
                 onBridgeUrlChange = { bridgeUrl = it },
                 onTokenChange = { bridgeToken = it },
                 onSyncEnabledChange = { spicaSyncEnabled = it },
+                onTaglineChange = { tagline = it },
+                onFunnyStatusChange = { funnyStatus = it },
+                onTodayBgmChange = { todayBgm = it },
                 onSave = {
                     settingsStore.save(bridgeUrl, bridgeToken, spicaSyncEnabled)
+                    publicStatusStore.save(tagline, funnyStatus, todayBgm)
                     spicaSettings = settingsStore.read()
+                    publicStatus = publicStatusStore.read()
                     scheduleSpicaPeriodicSync(context)
                     if (spicaSyncEnabled) {
                         requestSpicaScheduleSync(context, reason = "settings_saved")
@@ -152,7 +173,9 @@ fun AllTasksScreen(
                 },
                 onSyncNow = {
                     settingsStore.save(bridgeUrl, bridgeToken, spicaSyncEnabled)
+                    publicStatusStore.save(tagline, funnyStatus, todayBgm)
                     spicaSettings = settingsStore.read()
+                    publicStatus = publicStatusStore.read()
                     isSpicaSyncing = true
                     coroutineScope.launch {
                         val result = syncSpicaScheduleSnapshot(context)
@@ -287,87 +310,311 @@ private fun SpicaSyncSettingsCard(
     lastSyncAt: Long,
     lastSyncMessage: String,
     isSyncing: Boolean,
+    tagline: String,
+    funnyStatus: String,
+    todayBgm: String,
     onBridgeUrlChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onSyncEnabledChange: (Boolean) -> Unit,
+    onTaglineChange: (String) -> Unit,
+    onFunnyStatusChange: (String) -> Unit,
+    onTodayBgmChange: (String) -> Unit,
     onSave: () -> Unit,
     onSyncNow: () -> Unit
 ) {
+    val isConfigured = bridgeUrl.isNotBlank() && token.isNotBlank()
+    var settingsExpanded by remember { mutableStateOf(false) }
+
     val timeText = remember(lastSyncAt) {
-        if (lastSyncAt <= 0L) {
-            "尚未成功同步"
-        } else {
-            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastSyncAt))
-        }
+        if (lastSyncAt <= 0L) null
+        else SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastSyncAt))
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
-        shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    // 卡片外层：深绿渐变背景
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                    colors = listOf(Color(0xFF0F766E), Color(0xFF065F46))
+                ),
+                shape = RoundedCornerShape(24.dp)
+            )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
+            // 首行：图标 + 状态信息 + 操作按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 状态指示圆
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(
+                            color = Color.White.copy(alpha = 0.15f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isConfigured) Icons.Default.CheckCircle else Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = if (isConfigured) Color(0xFFBBF7D0) else Color(0xFFFDE68A),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // 状态文字
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Spica 云端同步",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                     Text(
-                        text = "$lastSyncMessage · $timeText",
+                        text = when {
+                            !isConfigured -> "未配置 · 点击设置"
+                            isSyncing    -> "同步中..."
+                            timeText != null -> "上次: $timeText"
+                            else         -> lastSyncMessage.ifBlank { "未同步" }
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color.White.copy(alpha = 0.75f)
                     )
                 }
+
+                // 同步开关
                 Switch(
                     checked = syncEnabled,
-                    onCheckedChange = onSyncEnabledChange
+                    onCheckedChange = onSyncEnabledChange,
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedTrackColor = Color(0xFF34D399),
+                        checkedThumbColor = Color.White,
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.25f),
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.7f)
+                    )
                 )
             }
 
-            OutlinedTextField(
-                value = bridgeUrl,
-                onValueChange = onBridgeUrlChange,
-                label = { Text("Bridge URL") },
-                placeholder = { Text("https://spica.example.com") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(modifier = Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = token,
-                onValueChange = onTokenChange,
-                label = { Text("同步 token") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
+            // 操作行：立即同步 + 设置按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = onSave,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("保存")
-                }
+                // 立即同步按钮（主要操作）
                 Button(
                     onClick = onSyncNow,
-                    enabled = !isSyncing,
-                    modifier = Modifier.weight(1f)
+                    enabled = isConfigured && !isSyncing,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF0F766E),
+                        disabledContainerColor = Color.White.copy(alpha = 0.3f),
+                        disabledContentColor = Color.White.copy(alpha = 0.6f)
+                    ),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
                 ) {
-                    Text(if (isSyncing) "同步中" else "立即同步")
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isSyncing) "同步中" else "立即同步",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
+                // 设置按钮（展开/收起配置）
+                IconButton(
+                    onClick = { settingsExpanded = !settingsExpanded },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(
+                            color = Color.White.copy(alpha = if (settingsExpanded) 0.25f else 0.12f),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = if (settingsExpanded) "收起设置" else "展开设置",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // 可展开的配置区域
+            AnimatedVisibility(
+                visible = settingsExpanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 分隔线
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.2f))
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "连接设置",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    OutlinedTextField(
+                        value = bridgeUrl,
+                        onValueChange = onBridgeUrlChange,
+                        label = { Text("Bridge URL", color = Color.White.copy(alpha = 0.7f)) },
+                        placeholder = { Text("https://spica.example.com", color = Color.White.copy(alpha = 0.4f)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.White.copy(alpha = 0.8f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = onTokenChange,
+                        label = { Text("同步 Token", color = Color.White.copy(alpha = 0.7f)) },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.White.copy(alpha = 0.8f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White
+                        )
+                    )
+
+                    // 分隔线
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.2f))
+                    )
+
+                    Text(
+                        text = "公开状态",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    OutlinedTextField(
+                        value = tagline,
+                        onValueChange = { if (it.length <= 120) onTaglineChange(it) },
+                        label = { Text("今日标语", color = Color.White.copy(alpha = 0.7f)) },
+                        placeholder = { Text("把今天排成能真实发生的形状。", color = Color.White.copy(alpha = 0.35f)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.White.copy(alpha = 0.8f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = funnyStatus,
+                        onValueChange = { if (it.length <= 120) onFunnyStatusChange(it) },
+                        label = { Text("系统状态语", color = Color.White.copy(alpha = 0.7f)) },
+                        placeholder = { Text("今日系统在线，准备按计划推进。", color = Color.White.copy(alpha = 0.35f)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.White.copy(alpha = 0.8f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = todayBgm,
+                        onValueChange = { if (it.length <= 120) onTodayBgmChange(it) },
+                        label = { Text("今日 BGM", color = Color.White.copy(alpha = 0.7f)) },
+                        placeholder = { Text("Night Drive - 2049 Radio", color = Color.White.copy(alpha = 0.35f)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.White.copy(alpha = 0.8f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White
+                        )
+                    )
+
+                    Button(
+                        onClick = {
+                            onSave()
+                            settingsExpanded = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF34D399),
+                            contentColor = Color(0xFF064E3B)
+                        ),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
+                    ) {
+                        Text("保存设置", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

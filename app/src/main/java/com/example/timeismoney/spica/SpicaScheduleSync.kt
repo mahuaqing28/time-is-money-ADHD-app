@@ -35,7 +35,8 @@ suspend fun syncSpicaScheduleSnapshot(context: Context): SpicaSyncResult = withC
     val today = dateString(now)
     val tasks = database.taskDao().getAllTasksSnapshot()
     val schedules = database.scheduleDao().getSchedulesWithTaskByDateSnapshot(today)
-    val payload = buildSpicaScheduleSnapshot(appContext, tasks, schedules, now)
+    val publicStatus = SpicaPublicStatusStore(appContext).read()
+    val payload = buildSpicaScheduleSnapshot(appContext, tasks, schedules, publicStatus, now)
     val result = postJson(settings.bridgeUrl, settings.token, payload.toString())
     settingsStore.recordSyncResult(result.success, result.message)
     result

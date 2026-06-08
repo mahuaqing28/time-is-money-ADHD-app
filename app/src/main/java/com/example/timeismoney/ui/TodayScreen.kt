@@ -1,5 +1,11 @@
 package com.example.timeismoney.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,16 +22,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.TextButton
@@ -34,8 +46,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.example.timeismoney.data.Task
 import com.example.timeismoney.data.Schedule
@@ -64,7 +79,6 @@ import java.util.Locale
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import java.util.Calendar
@@ -138,7 +152,7 @@ fun TodayScreen(
                 }
 
                 if (floatingSchedules.isNotEmpty()) {
-                    FloatingScheduleRow(
+                    FloatingScheduleCarousel(
                         schedules = floatingSchedules,
                         taskMap = taskMap,
                         onTaskClick = onTaskClick,
@@ -247,46 +261,210 @@ fun MinimalTaskItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FloatingScheduleRow(
+fun FloatingScheduleCarousel(
     schedules: List<ScheduleWithTask>,
     taskMap: Map<Int, Task>,
     onTaskClick: (Task) -> Unit,
     onToggleComplete: (Task) -> Unit,
     onDeleteSchedule: (Schedule) -> Unit
 ) {
-    Column {
-        Text(
-            "浮动任务区",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
-        )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    var currentIndex by remember { mutableIntStateOf(0) }
+    var showListSheet by remember { mutableStateOf(false) }
+    val count = schedules.size
+
+    // 安全归位：列表变化时防止 index 越界
+    LaunchedEffect(count) {
+        if (currentIndex >= count && count > 0) currentIndex = 0
+    }
+
+    // 自动轮播：仅在 2 张以上时启动
+    LaunchedEffect(count) {
+        if (count > 1) {
+            while (true) {
+                delay(3500)
+                currentIndex = (currentIndex + 1) % count
+            }
+        }
+    }
+
+    // 全部列表 BottomSheet
+    if (showListSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showListSheet = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFFF5F5F5)
         ) {
-            items(schedules) { scheduleWithTask ->
-                val task = scheduleWithTask.task
-                Card(
-                    modifier = Modifier.width(260.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 32.dp)
+            ) {
+                Text(
+                    "浮动任务（${count}）",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                schedules.forEach { swt ->
+                    val task = swt.task
                     val parentTitle = task.parentId?.let { taskMap[it]?.title }
-                    MinimalTaskItem(
-                        task = task,
-                        parentTaskTitle = parentTitle,
-                        onTaskClick = { onTaskClick(task) },
-                        onToggleComplete = { onToggleComplete(task) },
-                        trailingContent = {
-                            IconButton(onClick = { onDeleteSchedule(scheduleWithTask.schedule) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete Schedule", tint = Color.Gray, modifier = Modifier.size(18.dp))
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(2.dp)
+                    ) {
+                        MinimalTaskItem(
+                            task = task,
+                            parentTaskTitle = parentTitle,
+                            onTaskClick = { onTaskClick(task); showListSheet = false },
+                            onToggleComplete = { onToggleComplete(task) },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { onDeleteSchedule(swt.schedule) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = Color.Gray,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
+            }
+        }
+    }
+
+    Column {
+        // 标题行
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "浮动任务",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                // 圆点指示器（仅多任务时显示）
+                if (count > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(count) { i ->
+                            Box(
+                                modifier = Modifier
+                                    .size(if (i == currentIndex) 7.dp else 5.dp)
+                                    .background(
+                                        color = if (i == currentIndex)
+                                            Color(0xFF0F766E)
+                                        else
+                                            Color(0xFF0F766E).copy(alpha = 0.25f),
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+            // 查看全部按钮
+            Row(
+                modifier = Modifier
+                    .clickable { showListSheet = true }
+                    .background(Color(0xFF0F766E).copy(alpha = 0.08f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.List,
+                    contentDescription = null,
+                    tint = Color(0xFF0F766E),
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    "查看全部（$count）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF0F766E),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // 轮播卡片主体
+        AnimatedContent(
+            targetState = currentIndex,
+            transitionSpec = {
+                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                (slideOutHorizontally { -it / 3 } + fadeOut())
+            },
+            label = "floating_carousel"
+        ) { idx ->
+            val safeIdx = idx.coerceIn(0, count - 1)
+            val swt = schedules[safeIdx]
+            val task = swt.task
+            val parentTitle = task.parentId?.let { taskMap[it]?.title }
+            val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+            val isOverdue = !task.isCompleted &&
+                (task.deadline?.let { it < System.currentTimeMillis() } == true)
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isOverdue)
+                        Color(0xFFFFF7ED)  // 超期：暖橙底
+                    else
+                        Color.White
+                ),
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                // 顶部彩色指示条
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    if (isOverdue) Color(0xFFF97316) else Color(0xFF0F766E),
+                                    if (isOverdue) Color(0xFFFB923C) else Color(0xFF14B8A6)
+                                )
+                            )
+                        )
+                )
+                MinimalTaskItem(
+                    task = task,
+                    parentTaskTitle = parentTitle,
+                    onTaskClick = { onTaskClick(task) },
+                    onToggleComplete = { onToggleComplete(task) },
+                    trailingContent = {
+                        IconButton(
+                            onClick = { onDeleteSchedule(swt.schedule) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = Color.Gray,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                )
             }
         }
     }
@@ -473,8 +651,20 @@ fun AddScheduleDialog(
     var endTime by remember { mutableStateOf<Long?>(null) }
     var reminderEnabled by remember { mutableStateOf(false) }
     var reminderMinutesBefore by remember { mutableStateOf("10") }
-    val context = LocalContext.current
+    // 时间选择器状态：0=不显示, 1=选开始时间, 2=选结束时间
+    var timePickerTarget by remember { mutableStateOf(0) }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    if (timePickerTarget > 0) {
+        MaterialTimePicker(
+            initialTimeMillis = (if (timePickerTarget == 1) startTime else endTime) ?: System.currentTimeMillis(),
+            onDismiss = { timePickerTarget = 0 },
+            onConfirm = { selected ->
+                if (timePickerTarget == 1) startTime = selected else endTime = selected
+                timePickerTarget = 0
+            }
+        )
+    }
 
     val selectedTaskDisplayText = remember(selectedTask, taskMap) {
         selectedTask?.let { task ->
@@ -557,7 +747,7 @@ fun AddScheduleDialog(
                             Spacer(modifier = Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Surface(
-                                    modifier = Modifier.weight(1f).clickable { showDateTimePicker(context, startTime ?: System.currentTimeMillis()) { startTime = it } },
+                                    modifier = Modifier.weight(1f).clickable { timePickerTarget = 1 },
                                     color = Color.White,
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -566,7 +756,7 @@ fun AddScheduleDialog(
                                     }
                                 }
                                 Surface(
-                                    modifier = Modifier.weight(1f).clickable { showDateTimePicker(context, endTime ?: System.currentTimeMillis()) { endTime = it } },
+                                    modifier = Modifier.weight(1f).clickable { timePickerTarget = 2 },
                                     color = Color.White,
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -580,17 +770,41 @@ fun AddScheduleDialog(
                 }
 
                 // Reminder Settings
+                val taskHasDeadline = selectedTask?.deadline != null
+                // 若任务无 DDL，强制关闭提醒（避免用户设置了永远不触发的提醒）
+                if (!taskHasDeadline && reminderEnabled) reminderEnabled = false
+
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F4F6)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (taskHasDeadline) Color(0xFFF3F4F6) else Color(0xFFF9FAFB)
+                    ),
                     shape = RoundedCornerShape(16.dp),
                     elevation = CardDefaults.cardElevation(0.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("到期前提醒", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Color(0xFF1F2937))
-                            Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "到期前提醒",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (taskHasDeadline) Color(0xFF1F2937) else Color(0xFF9CA3AF)
+                                )
+                                if (!taskHasDeadline) {
+                                    Text(
+                                        text = if (selectedTask == null) "请先选择任务" else "任务无截止时间，无法提醒",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFD97706)
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = reminderEnabled,
+                                onCheckedChange = { if (taskHasDeadline) reminderEnabled = it },
+                                enabled = taskHasDeadline
+                            )
                         }
-                        if (reminderEnabled) {
+                        if (reminderEnabled && taskHasDeadline) {
                             Spacer(modifier = Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = reminderMinutesBefore,

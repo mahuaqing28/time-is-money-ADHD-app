@@ -1,8 +1,5 @@
 package com.example.timeismoney.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,7 +70,6 @@ import com.example.timeismoney.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -83,7 +78,6 @@ import java.util.Locale
 fun TaskDetailsSheet(task: Task, viewModel: MainViewModel, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     val currentTaskState by viewModel.getTaskById(task.id).collectAsState(initial = task)
     val currentTask = currentTaskState ?: return
@@ -92,10 +86,11 @@ fun TaskDetailsSheet(task: Task, viewModel: MainViewModel, onDismiss: () -> Unit
     var description by remember(currentTask.id) { mutableStateOf(currentTask.description ?: "") }
     var deadline by remember(currentTask.id) { mutableStateOf<Long?>(currentTask.deadline) }
     val displayFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
-    val displayText = deadline?.let { displayFormat.format(it) } ?: "点击排程"
+    val displayText = deadline?.let { displayFormat.format(it) } ?: "添加截止时间"
+    var showDateTimePicker by remember { mutableStateOf(false) }
 
     var priority by remember(currentTask.id) { mutableIntStateOf(currentTask.priority ?: 3) }
-    
+
     fun saveAndDismiss() {
         viewModel.updateTask(
             currentTask.copy(
@@ -106,6 +101,17 @@ fun TaskDetailsSheet(task: Task, viewModel: MainViewModel, onDismiss: () -> Unit
             )
         )
         onDismiss()
+    }
+
+    if (showDateTimePicker) {
+        MaterialDateTimePicker(
+            initialTimeMillis = deadline ?: System.currentTimeMillis(),
+            onDismiss = { showDateTimePicker = false },
+            onConfirm = {
+                deadline = it
+                showDateTimePicker = false
+            }
+        )
     }
 
     ModalBottomSheet(
@@ -161,11 +167,7 @@ fun TaskDetailsSheet(task: Task, viewModel: MainViewModel, onDismiss: () -> Unit
                     )
 
                     AssistChip(
-                        onClick = {
-                            showDateTimePicker(context, deadline ?: System.currentTimeMillis()) {
-                                deadline = it
-                            }
-                        },
+                        onClick = { showDateTimePicker = true },
                         label = { Text(displayText) },
                         leadingIcon = { Icon(Icons.Default.DateRange, null) },
                         modifier = Modifier.padding(start = 12.dp)
@@ -314,9 +316,20 @@ fun AddTaskDialog(
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var deadline by remember { mutableStateOf<Long?>(null) }
-    val context = LocalContext.current
+    var showDateTimePicker by remember { mutableStateOf(false) }
 
     val displayFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+
+    if (showDateTimePicker) {
+        MaterialDateTimePicker(
+            initialTimeMillis = deadline ?: System.currentTimeMillis(),
+            onDismiss = { showDateTimePicker = false },
+            onConfirm = {
+                deadline = it
+                showDateTimePicker = false
+            }
+        )
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -363,6 +376,7 @@ fun AddTaskDialog(
                         )
                     )
 
+                    // 截止时间选择区域
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F4F6)),
                         shape = RoundedCornerShape(16.dp),
@@ -379,7 +393,7 @@ fun AddTaskDialog(
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Surface(
-                                modifier = Modifier.fillMaxWidth().clickable { showDateTimePicker(context, deadline ?: System.currentTimeMillis()) { deadline = it } },
+                                modifier = Modifier.fillMaxWidth().clickable { showDateTimePicker = true },
                                 color = Color.White,
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -420,34 +434,7 @@ fun AddTaskDialog(
     }
 }
 
-fun showDateTimePicker(context: Context, initialTime: Long, onTimeSelected: (Long) -> Unit) {
-    val calendar = Calendar.getInstance().apply { timeInMillis = initialTime }
-
-    DatePickerDialog(
-        context,
-        { _, year, month, dayOfMonth ->
-            calendar.set(Calendar.YEAR, year)
-            calendar.set(Calendar.MONTH, month)
-            calendar.set(Calendar.DAY_OF_MONTH, dayOfMonth)
-
-            TimePickerDialog(
-                context,
-                { _, hourOfDay, minute ->
-                    calendar.set(Calendar.HOUR_OF_DAY, hourOfDay)
-                    calendar.set(Calendar.MINUTE, minute)
-                    calendar.set(Calendar.SECOND, 0)
-                    onTimeSelected(calendar.timeInMillis)
-                },
-                calendar.get(Calendar.HOUR_OF_DAY),
-                calendar.get(Calendar.MINUTE),
-                true
-            ).show()
-        },
-        calendar.get(Calendar.YEAR),
-        calendar.get(Calendar.MONTH),
-        calendar.get(Calendar.DAY_OF_MONTH)
-    ).show()
-}
+// showDateTimePicker 已替换为 Composable MaterialDateTimePicker，此处保留注释供参考
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

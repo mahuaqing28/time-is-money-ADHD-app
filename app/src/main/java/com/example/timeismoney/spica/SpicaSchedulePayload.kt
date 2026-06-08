@@ -18,6 +18,7 @@ internal fun buildSpicaScheduleSnapshot(
     context: Context,
     tasks: List<Task>,
     schedules: List<ScheduleWithTask>,
+    publicStatus: SpicaPublicStatusSettings = SpicaPublicStatusSettings(),
     now: Long = System.currentTimeMillis()
 ): JSONObject {
     val todayStart = startOfDayMillis(now)
@@ -51,12 +52,20 @@ internal fun buildSpicaScheduleSnapshot(
             .put("completed", completedCount)
             .put("progress", progress)
         )
+        .put("state_share", buildStateShareJson(publicStatus))
         .put("tasks", JSONArray().also { array ->
             todayTasks.forEach { array.put(taskToJson(it)) }
         })
         .put("schedules", JSONArray().also { array ->
             schedules.forEach { array.put(scheduleToJson(it.schedule)) }
         })
+}
+
+private fun buildStateShareJson(status: SpicaPublicStatusSettings): JSONObject {
+    return JSONObject()
+        .put("tagline", status.tagline.trim().take(120))
+        .put("funny_status", status.funnyStatus.trim().take(120))
+        .put("today_bgm", status.todayBgm.trim().take(120))
 }
 
 private fun taskToJson(task: Task): JSONObject {
